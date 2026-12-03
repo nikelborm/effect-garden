@@ -208,3 +208,40 @@ describe('Mixin', () => {
     )
   })
 })
+
+describe('Named', () => {
+  class Database extends Context.Service<Database, { readonly url: string }>()(
+    'NamedTest/Database',
+  ) {}
+
+  const Primary = ContextX.Named(Database, 'Primary')
+  class Replica extends ContextX.Named<Replica>()(Database, 'Replica') {}
+  class PrimaryClass extends ContextX.Named<PrimaryClass>()(
+    Database,
+    'Primary',
+  ) {}
+
+  it('builds the runtime key from the service key and the name', () => {
+    strictEqual(Primary.key, 'NamedTest/Database#Primary')
+    strictEqual(Replica.key, 'NamedTest/Database#Replica')
+    strictEqual(PrimaryClass.key, Primary.key)
+  })
+
+  it('stores both forms of the same name in one context slot', () => {
+    const context = Context.make(Primary, { url: 'postgres://primary' })
+
+    strictEqual(Context.get(context, PrimaryClass).url, 'postgres://primary')
+  })
+
+  it.effect('provides two named variants of the same service', () =>
+    Effect.gen(function* () {
+      const primary = yield* Primary
+      const replica = yield* Replica
+      strictEqual(primary.url, 'postgres://primary')
+      strictEqual(replica.url, 'postgres://replica')
+    }).pipe(
+      Effect.provideService(Primary, { url: 'postgres://primary' }),
+      Effect.provideService(Replica, { url: 'postgres://replica' }),
+    ),
+  )
+})
