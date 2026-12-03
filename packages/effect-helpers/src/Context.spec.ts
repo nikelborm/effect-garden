@@ -1,5 +1,10 @@
 import { describe, it } from '@effect/vitest'
-import { assertFalse, assertTrue, strictEqual } from '@effect/vitest/utils'
+import {
+  assertFalse,
+  assertTrue,
+  strictEqual,
+  throws,
+} from '@effect/vitest/utils'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Schema from 'effect/Schema'
@@ -205,6 +210,76 @@ describe('Mixin', () => {
           new CurrentPerson({ name: 'Bob' }),
         ),
       ),
+    )
+  })
+})
+
+describe('Named', () => {
+  class Database extends Context.Service<Database, { readonly url: string }>()(
+    'NamedTest/Database',
+  ) {}
+
+  const Primary = ContextX.Named(Database, 'Primary')
+  class Replica extends ContextX.Named<Replica>()(Database, 'Replica') {}
+  class PrimaryClass extends ContextX.Named<PrimaryClass>()(
+    Database,
+    'Primary',
+  ) {}
+
+  it('builds the runtime key from the service key and the name', () => {
+    strictEqual(Primary.key, 'NamedTest/Database#Primary')
+    strictEqual(Replica.key, 'NamedTest/Database#Replica')
+    strictEqual(PrimaryClass.key, Primary.key)
+    strictEqual(Primary.service, Database)
+    strictEqual(Replica.service, Database)
+    strictEqual(PrimaryClass.service, Database)
+  })
+
+  it('stores both forms of the same name in one context slot', () => {
+    const context = Context.make(Primary, { url: 'postgres://primary' })
+
+    strictEqual(Context.get(context, PrimaryClass).url, 'postgres://primary')
+  })
+
+  it.effect('provides two named variants of the same service', () =>
+    Effect.gen(function* () {
+      const primary = yield* Primary
+      const replica = yield* Replica
+      strictEqual(primary.url, 'postgres://primary')
+      strictEqual(replica.url, 'postgres://replica')
+    }).pipe(
+      Effect.provideService(Primary, { url: 'postgres://primary' }),
+      Effect.provideService(Replica, { url: 'postgres://replica' }),
+    ),
+  )
+
+  const database = { url: 'postgres://primary' }
+
+  it('fails when the plain service is provided where a named one is required', () => {
+    const program = Effect.provideService(Primary, Database, database)
+
+    throws(
+      () => Effect.runSync(program as Effect.Effect<{ readonly url: string }>),
+      error => {
+        strictEqual(
+          error instanceof Error ? error.message : String(error),
+          'Service not found: NamedTest/Database#Primary',
+        )
+      },
+    )
+  })
+
+  it('fails when a named service is provided where the plain one is required', () => {
+    const program = Effect.provideService(Database, Primary, database)
+
+    throws(
+      () => Effect.runSync(program as Effect.Effect<{ readonly url: string }>),
+      error => {
+        strictEqual(
+          error instanceof Error ? error.message : String(error),
+          'Service not found: NamedTest/Database',
+        )
+      },
     )
   })
 })

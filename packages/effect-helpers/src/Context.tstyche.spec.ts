@@ -127,3 +127,37 @@ describe('Context.Mixin', () => {
     ).type.toBe<Effect.Effect<Person, never, CurrentPerson>>()
   })
 })
+
+describe('Named', () => {
+  class Database extends Context.Service<Database, { readonly url: string }>()(
+    'Database',
+  ) {}
+
+  const Primary = ContextX.Named(Database, 'Primary')
+  class Replica extends ContextX.Named<Replica>()(Database, 'Replica') {}
+
+  it('keeps the variant name in the runtime key', () => {
+    expect(Primary.key).type.toBe<string>()
+    expect(Replica.key).type.toBe<'Database#Replica'>()
+  })
+
+  it('brands a function-style key with the service and the name', () => {
+    expect(Primary).type.toBeAssignableTo<
+      Context.Key<ContextX.Named<Database, 'Primary'>, { readonly url: string }>
+    >()
+  })
+
+  it('brands a class-style key as that class', () => {
+    expect(Replica).type.toBeAssignableTo<
+      Context.Key<Replica, { readonly url: string }>
+    >()
+    expect<Replica>().type.toBeAssignableTo<
+      ContextX.Named<Database, 'Replica'>
+    >()
+  })
+
+  it('remembers the original service on the key', () => {
+    expect(Primary.service).type.toBe<typeof Database>()
+    expect(Replica.service).type.toBe<typeof Database>()
+  })
+})
