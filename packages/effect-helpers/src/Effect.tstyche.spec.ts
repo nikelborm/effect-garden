@@ -26,33 +26,22 @@ describe('provideNamed', () => {
   })
 
   it('replaces the service requirement with the named key', () => {
-    expect(
-      EffectX.provideNamed(readUrl, Database, Primary),
-    ).type.toBeAssignableTo<
+    expect(EffectX.provideNamed(readUrl, Primary)).type.toBeAssignableTo<
       Effect.Effect<string, never, ContextX.Named<Database, 'Primary'>>
     >()
-    expect(
-      readUrl.pipe(EffectX.provideNamed(Database, Replica)),
-    ).type.toBeAssignableTo<Effect.Effect<string, never, Replica>>()
+    expect(readUrl.pipe(EffectX.provideNamed(Replica))).type.toBeAssignableTo<
+      Effect.Effect<string, never, Replica>
+    >()
   })
 
-  it('rejects a named key derived from another service', () => {
-    expect(EffectX.provideNamed).type.not.toBeCallableWith(
-      readUrl,
-      Database,
-      CachePrimary,
-    )
-    expect(EffectX.provideNamed).type.not.toBeCallableWith(
-      Database,
-      CachePrimary,
-    )
+  it('leaves the original requirement when the named key is for another service', () => {
+    expect(EffectX.provideNamed(readUrl, CachePrimary)).type.toBeAssignableTo<
+      Effect.Effect<string, never, Database | ContextX.Named<Cache, 'Primary'>>
+    >()
   })
 
-  it('rejects a reference, whose identifier is never', () => {
-    expect(EffectX.provideNamed).type.not.toBeCallableWith(
-      readUrl,
-      Database,
-      Logger,
-    )
+  it('rejects a reference because it has no service field', () => {
+    expect(EffectX.provideNamed).type.not.toBeCallableWith(readUrl, Logger)
+    expect(EffectX.provideNamed).type.not.toBeCallableWith(Logger)
   })
 })

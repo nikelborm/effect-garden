@@ -155,4 +155,9 @@ describe('Named', () => {
       ContextX.Named<Database, 'Replica'>
     >()
   })
+
+  it('remembers the original service on the key', () => {
+    expect(Primary.service).type.toBe<typeof Database>()
+    expect(Replica.service).type.toBe<typeof Database>()
+  })
 })

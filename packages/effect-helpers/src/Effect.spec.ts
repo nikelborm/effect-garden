@@ -19,10 +19,8 @@ describe('provideNamed', () => {
   it.effect('satisfies the original service with the named key', () =>
     Effect.gen(function* () {
       const read = Database.pipe(Effect.map(database => database.url))
-      const fromPrimary = yield* EffectX.provideNamed(read, Database, Primary)
-      const fromReplica = yield* read.pipe(
-        EffectX.provideNamed(Database, Replica),
-      )
+      const fromPrimary = yield* EffectX.provideNamed(read, Primary)
+      const fromReplica = yield* read.pipe(EffectX.provideNamed(Replica))
       deepStrictEqual(
         [fromPrimary, fromReplica],
         ['postgres://primary', 'postgres://replica'],
@@ -49,7 +47,7 @@ describe('provideNamed', () => {
       )
       const scope = yield* Scope.make()
       yield* resource.pipe(
-        EffectX.provideNamed(Scope.Scope, MyScope),
+        EffectX.provideNamed(MyScope),
         Effect.provideService(MyScope, scope),
       )
       output.push('used')

@@ -9,14 +9,6 @@ import * as EFunction from 'effect/Function'
 
 import type { Named } from './Context.ts'
 
-// `never` satisfies every constraint, so keys with a `never` identifier, such
-// as `Context.Reference`, would otherwise pass the `Named` check.
-type ProvideNamedNotNever<J> = [J] extends [never]
-  ? {
-      readonly '~effect/Effect/provideNamed': 'the named key identifier must not be never'
-    }
-  : unknown
-
 /**
  * Moves a service requirement to a named variant of the same service.
  *
@@ -27,15 +19,15 @@ type ProvideNamedNotNever<J> = [J] extends [never]
  *
  * **Details**
  *
- * `provideNamed(service, namedKey)` reads the implementation stored under
- * `namedKey` and provides it to the wrapped effect as `service`. The
- * requirement `service` is removed and the identifier of `namedKey` is added.
- * The wrapped effect receives the same value, not a copy, so for `Scope` its
- * finalizers are added to the named scope.
+ * `provideNamed(namedKey)` reads the original service from `namedKey.service`
+ * and the implementation stored under `namedKey`. It provides that
+ * implementation as the original service. The original requirement is removed
+ * and the identifier of `namedKey` is added. The wrapped effect receives the
+ * same value, not a copy, so for `Scope` its finalizers are added to the named
+ * scope.
  *
- * Both function-style and class-style named keys are accepted. The key must be
- * derived from `service`: a named key of another service is rejected at
- * compile time, even when the service shapes match.
+ * Both function-style and class-style named keys are accepted. A plain key,
+ * including a `Reference`, has no `service` field and is rejected.
  *
  * **Example** (Registering finalizers in a named scope)
  *
@@ -55,7 +47,7 @@ type ProvideNamedNotNever<J> = [J] extends [never]
  * const program = Effect.gen(function*() {
  *   const scope = yield* Scope.make()
  *   yield* resource.pipe(
- *     EffectX.provideNamed(Scope.Scope, MyScope),
+ *     EffectX.provideNamed(MyScope),
  *     Effect.provideService(MyScope, scope)
  *   )
  *   output.push("used")
@@ -75,22 +67,23 @@ type ProvideNamedNotNever<J> = [J] extends [never]
  */
 export const provideNamed: {
   <I, S, J extends Named<I, any>>(
-    service: Context.Key<I, S>,
-    named: Context.Key<J, S> & ProvideNamedNotNever<J>,
+    named: Context.Key<J, S> & {
+      readonly service: Context.Key<I, S>
+    },
   ): <A, E, R>(
     self: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E, Exclude<R, I> | J>
   <A, E, R, I, S, J extends Named<I, any>>(
     self: Effect.Effect<A, E, R>,
-    service: Context.Key<I, S>,
-    named: Context.Key<J, S> & ProvideNamedNotNever<J>,
+    named: Context.Key<J, S> & {
+      readonly service: Context.Key<I, S>
+    },
   ): Effect.Effect<A, E, Exclude<R, I> | J>
 } = EFunction.dual(
-  3,
+  2,
   <A, E, R, I, S, J>(
     self: Effect.Effect<A, E, R>,
-    service: Context.Key<I, S>,
-    named: Context.Key<J, S>,
+    named: Context.Key<J, S> & { readonly service: Context.Key<I, S> },
   ): Effect.Effect<A, E, Exclude<R, I> | J> =>
-    Effect.provideServiceEffect(self, service, named),
+    Effect.provideServiceEffect(self, named.service, named),
 )

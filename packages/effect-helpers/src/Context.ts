@@ -111,9 +111,10 @@ export interface Named<in out Identifier, in out Name extends string> {
  * **Details**
  *
  * `NamedKey<Of, Name, Shape, Identifier>` is a `Key<Identifier, Shape>` whose
- * identifier is a subtype of `Named<Of, Name>`. `Identifier` defaults to
- * `Named<Of, Name>`, the identifier of function-style keys; class-style keys
- * use the class type, which extends `Named<Of, Name>`.
+ * identifier is a subtype of `Named<Of, Name>`. Its `service` field is the
+ * original key. `Identifier` defaults to `Named<Of, Name>`, the identifier of
+ * function-style keys; class-style keys use the class type, which extends
+ * `Named<Of, Name>`.
  *
  * @see {@link Named} for the identifier shared by all named keys
  * @see {@link Named} for creating named service keys
@@ -127,7 +128,9 @@ export type NamedKey<
   Name extends string,
   Shape,
   Identifier extends Named<Of, Name> = Named<Of, Name>,
-> = Context.Key<Identifier, Shape>
+> = Context.Key<Identifier, Shape> & {
+  readonly service: Context.Key<Of, Shape>
+}
 
 /**
  * Class-style service key produced by `Context.named<Self>()(service, name)`.
@@ -136,7 +139,8 @@ export type NamedKey<
  *
  * Like `ServiceClass`, the class itself is the `Context` key. Its instance type
  * also extends `Named<Of, Name>`, so the opaque class identifier stays related
- * to the service it was derived from and to the variant name.
+ * to the service it was derived from and to the variant name. The static
+ * `service` field holds the original key.
  *
  * @see {@link Named} for creating named service keys
  *
@@ -155,12 +159,8 @@ export interface NamedServiceClass<
     _: never,
   ): Context.ServiceClass.Shape<Identifier, Shape> & Named<Of, Name>
   readonly key: Identifier
+  readonly service: Context.Key<Of, Shape>
 }
-
-const namedKey = (
-  service: Context.Key<unknown, unknown>,
-  name: string,
-): string => `${service.key}#${name}`
 
 /**
  * Creates a service key for a named variant of an existing service.
@@ -177,7 +177,9 @@ const namedKey = (
  * `Named<Identifier, Name>`, or use the two-stage form
  * `Named<Self>()(service, name)` for a class-style key whose identifier is the
  * opaque class type `Self`. Both forms keep the service shape of `service` and
- * use the runtime key `` `${service.key}#${name}` ``.
+ * use the runtime key `` `${service.key}#${name}` ``. The original key is
+ * stored on the result as `service`, so callers can provide the named variant
+ * without passing that key again.
  *
  * Services are looked up by their runtime key, so every key created for the
  * same service and name, in either form, refers to the same slot in a
@@ -226,24 +228,38 @@ const namedKey = (
  */
 export const Named: {
   <Self>(): <
-    Identifier,
-    Shape,
+    Origin extends Context.Key<any, any>,
     const ServiceKey extends string,
     const Name extends string,
   >(
-    service: Context.Key<Identifier, Shape> & { readonly key: ServiceKey },
+    service: Origin & { readonly key: ServiceKey },
     name: Name,
-  ) => NamedServiceClass<Self, Identifier, Name, `${ServiceKey}#${Name}`, Shape>
-  <Identifier, Shape, const Name extends string>(
-    service: Context.Key<Identifier, Shape>,
+  ) => NamedServiceClass<
+    Self,
+    Context.Service.Identifier<Origin>,
+    Name,
+    `${ServiceKey}#${Name}`,
+    Context.Service.Shape<Origin>
+  > & { readonly service: Origin }
+  <const Origin extends Context.Key<any, any>, const Name extends string>(
+    service: Origin,
     name: Name,
-  ): Context.Service<Named<Identifier, Name>, Shape>
+  ): Context.Service<
+    Named<Context.Service.Identifier<Origin>, Name>,
+    Context.Service.Shape<Origin>
+  > & { readonly service: Origin }
 } = function named(...args: ReadonlyArray<unknown>) {
   if (args.length === 0) {
-    return (service: Context.Key<unknown, unknown>, name: string) =>
-      (Context.Service as any)()(namedKey(service, name))
+    return (service: Context.Key<unknown, unknown>, name: string) => {
+      const key = (Context.Service as any)()(`${service.key}#${name}`)
+      key.service = service
+      return key
+    }
   }
-  return Context.Service(
-    namedKey(args[0] as Context.Key<unknown, unknown>, args[1] as string),
-  )
+  const service = args[0] as Context.Key<unknown, unknown>
+  const key = Context.Service(`${service.key}#${args[1]}`) as unknown as {
+    service: Context.Key<unknown, unknown>
+  }
+  key.service = service
+  return key
 } as never

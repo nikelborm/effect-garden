@@ -1,5 +1,10 @@
 import { describe, it } from '@effect/vitest'
-import { assertFalse, assertTrue, strictEqual } from '@effect/vitest/utils'
+import {
+  assertFalse,
+  assertTrue,
+  strictEqual,
+  throws,
+} from '@effect/vitest/utils'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Schema from 'effect/Schema'
@@ -225,6 +230,9 @@ describe('Named', () => {
     strictEqual(Primary.key, 'NamedTest/Database#Primary')
     strictEqual(Replica.key, 'NamedTest/Database#Replica')
     strictEqual(PrimaryClass.key, Primary.key)
+    strictEqual(Primary.service, Database)
+    strictEqual(Replica.service, Database)
+    strictEqual(PrimaryClass.service, Database)
   })
 
   it('stores both forms of the same name in one context slot', () => {
@@ -244,4 +252,34 @@ describe('Named', () => {
       Effect.provideService(Replica, { url: 'postgres://replica' }),
     ),
   )
+
+  const database = { url: 'postgres://primary' }
+
+  it('fails when the plain service is provided where a named one is required', () => {
+    const program = Effect.provideService(Primary, Database, database)
+
+    throws(
+      () => Effect.runSync(program as Effect.Effect<{ readonly url: string }>),
+      error => {
+        strictEqual(
+          error instanceof Error ? error.message : String(error),
+          'Service not found: NamedTest/Database#Primary',
+        )
+      },
+    )
+  })
+
+  it('fails when a named service is provided where the plain one is required', () => {
+    const program = Effect.provideService(Database, Primary, database)
+
+    throws(
+      () => Effect.runSync(program as Effect.Effect<{ readonly url: string }>),
+      error => {
+        strictEqual(
+          error instanceof Error ? error.message : String(error),
+          'Service not found: NamedTest/Database',
+        )
+      },
+    )
+  })
 })
