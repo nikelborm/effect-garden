@@ -8,7 +8,7 @@ import * as Scope from 'effect/Scope'
 import * as ContextX from './Context.ts'
 import * as EffectX from './Effect.ts'
 
-describe('provideNamed', () => {
+describe('replaceServiceWithNamed', () => {
   class Database extends Context.Service<Database, { readonly url: string }>()(
     'ProvideNamedTest/Database',
   ) {}
@@ -19,8 +19,8 @@ describe('provideNamed', () => {
   it.effect('satisfies the original service with the named key', () =>
     Effect.gen(function* () {
       const read = Database.pipe(Effect.map(database => database.url))
-      const fromPrimary = yield* EffectX.provideNamed(read, Primary)
-      const fromReplica = yield* read.pipe(EffectX.provideNamed(Replica))
+      const fromPrimary = yield* EffectX.replaceServiceWithNamed(read, Primary)
+      const fromReplica = yield* read.pipe(EffectX.replaceServiceWithNamed(Replica))
       deepStrictEqual(
         [fromPrimary, fromReplica],
         ['postgres://primary', 'postgres://replica'],
@@ -47,7 +47,7 @@ describe('provideNamed', () => {
       )
       const scope = yield* Scope.make()
       yield* resource.pipe(
-        EffectX.provideNamed(MyScope),
+        EffectX.replaceServiceWithNamed(MyScope),
         Effect.provideService(MyScope, scope),
       )
       output.push('used')

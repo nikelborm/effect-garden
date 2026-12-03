@@ -6,7 +6,7 @@ import * as Effect from 'effect/Effect'
 import * as ContextX from './Context.ts'
 import * as EffectX from './Effect.ts'
 
-describe('provideNamed', () => {
+describe('replaceServiceWithNamed', () => {
   class Database extends Context.Service<Database, { readonly url: string }>()(
     'Database',
   ) {}
@@ -26,22 +26,22 @@ describe('provideNamed', () => {
   })
 
   it('replaces the service requirement with the named key', () => {
-    expect(EffectX.provideNamed(readUrl, Primary)).type.toBeAssignableTo<
+    expect(EffectX.replaceServiceWithNamed(readUrl, Primary)).type.toBeAssignableTo<
       Effect.Effect<string, never, ContextX.Named<Database, 'Primary'>>
     >()
-    expect(readUrl.pipe(EffectX.provideNamed(Replica))).type.toBeAssignableTo<
+    expect(readUrl.pipe(EffectX.replaceServiceWithNamed(Replica))).type.toBeAssignableTo<
       Effect.Effect<string, never, Replica>
     >()
   })
 
   it('leaves the original requirement when the named key is for another service', () => {
-    expect(EffectX.provideNamed(readUrl, CachePrimary)).type.toBeAssignableTo<
+    expect(EffectX.replaceServiceWithNamed(readUrl, CachePrimary)).type.toBeAssignableTo<
       Effect.Effect<string, never, Database | ContextX.Named<Cache, 'Primary'>>
     >()
   })
 
   it('rejects a reference because it has no service field', () => {
-    expect(EffectX.provideNamed).type.not.toBeCallableWith(readUrl, Logger)
-    expect(EffectX.provideNamed).type.not.toBeCallableWith(Logger)
+    expect(EffectX.replaceServiceWithNamed).type.not.toBeCallableWith(readUrl, Logger)
+    expect(EffectX.replaceServiceWithNamed).type.not.toBeCallableWith(Logger)
   })
 })

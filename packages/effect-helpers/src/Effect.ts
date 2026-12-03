@@ -1,7 +1,7 @@
 /**
  * Additions to the `effect/Effect` module.
  *
- * `provideNamed` follows the upstream `Effect.provideNamed` API.
+ * `replaceServiceWithNamed` follows the behavior of upstream `Effect.provideNamed`.
  */
 import type * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
@@ -19,7 +19,7 @@ import type { Named } from './Context.ts'
  *
  * **Details**
  *
- * `provideNamed(namedKey)` reads the original service from `namedKey.service`
+ * `replaceServiceWithNamed(namedKey)` reads the original service from `namedKey.service`
  * and the implementation stored under `namedKey`. It provides that
  * implementation as the original service. The original requirement is removed
  * and the identifier of `namedKey` is added. The wrapped effect receives the
@@ -47,7 +47,7 @@ import type { Named } from './Context.ts'
  * const program = Effect.gen(function*() {
  *   const scope = yield* Scope.make()
  *   yield* resource.pipe(
- *     EffectX.provideNamed(MyScope),
+ *     EffectX.replaceServiceWithNamed(MyScope),
  *     Effect.provideService(MyScope, scope)
  *   )
  *   output.push("used")
@@ -65,7 +65,7 @@ import type { Named } from './Context.ts'
  * @category providing services
  * @since 4.0.0
  */
-export const provideNamed: {
+export const replaceServiceWithNamed: {
   <I, S, J extends Named<I, any>>(
     named: Context.Key<J, S> & {
       readonly service: Context.Key<I, S>
