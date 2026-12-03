@@ -18,6 +18,16 @@
 - `passthroughErrorsWithTagsOrElseMapError`
 - `RecordFromToEntries`
 - `renameClass`
+- `Schema.ExceededCapacityError`
+- `Schema.IllegalArgumentError`
+- `Schema.NoSuchElementError`
+- `Schema.TimeoutError`
+- `Schema.UnknownError`
+- `SchemaRepresentation.ExceededCapacityErrorReviver`
+- `SchemaRepresentation.IllegalArgumentErrorReviver`
+- `SchemaRepresentation.NoSuchElementErrorReviver`
+- `SchemaRepresentation.TimeoutErrorReviver`
+- `SchemaRepresentation.UnknownErrorReviver`
 - `simpleExec`
 - `Uint8ArrayStreamToString`
 - `withCacheScopedPerHttpRequest`
