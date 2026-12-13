@@ -70,78 +70,71 @@ import { RootDirectoryHandleLayer } from '../services/RootDirectoryHandle.ts'
 import { SelectedMIDIInputServiceLayer } from '../services/SelectedMIDIInputService.ts'
 import { somebodyKillMe, TracingLive } from './tracing.ts'
 
+const satisfiesNoDeps = Layer.satisfiesServicesType<never>()
+
 const ChordInputBusNoDeps = ChordInputBusLayer.pipe(
   Layer.withSpan('ChordInputBusLayer'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 const PatternInputBusNoDeps = PatternInputBusLayer.pipe(
   Layer.withSpan('PatternInputBusLayer'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 const StrengthInputBusNoDeps = StrengthInputBusLayer.pipe(
   Layer.withSpan('StrengthInputBusLayer'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const AllBusesNoDeps = Layer.mergeAll(
   ChordInputBusNoDeps,
   PatternInputBusNoDeps,
   StrengthInputBusNoDeps,
-).pipe(Layer.withSpan('AllBusesNoDeps'), Layer.satisfiesServicesType<never>())
+).pipe(Layer.withSpan('AllBusesNoDeps'), satisfiesNoDeps)
 
-const AllChordsNoDeps = AllChordsLayer.pipe(
-  Layer.satisfiesServicesType<never>(),
-)
-const AllPatternsNoDeps = AllPatternsLayer.pipe(
-  Layer.satisfiesServicesType<never>(),
-)
-const AllStrengthsNoDeps = AllStrengthsLayer.pipe(
-  Layer.satisfiesServicesType<never>(),
-)
+const AllChordsNoDeps = AllChordsLayer.pipe(satisfiesNoDeps)
+const AllPatternsNoDeps = AllPatternsLayer.pipe(satisfiesNoDeps)
+const AllStrengthsNoDeps = AllStrengthsLayer.pipe(satisfiesNoDeps)
 
 const AllConstantsNoDeps = Layer.mergeAll(
   AllChordsNoDeps,
   AllPatternsNoDeps,
   AllStrengthsNoDeps,
-).pipe(Layer.satisfiesServicesType<never>())
+).pipe(satisfiesNoDeps)
 
 const AllConstantsAndBusesNoDeps = Layer.mergeAll(
   AllBusesNoDeps,
   AllConstantsNoDeps,
-).pipe(
-  Layer.withSpan('AllConstantsAndBusesNoDeps'),
-  Layer.satisfiesServicesType<never>(),
-)
+).pipe(Layer.withSpan('AllConstantsAndBusesNoDeps'), satisfiesNoDeps)
 
 const DeferredMIDIAccessNoDeps = DeferredMIDIAccessServiceLayer.pipe(
   Layer.withSpan('DeferredMIDIAccessServiceLayer'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const SelectedMIDIInputWithAccessServiceNoDeps =
   SelectedMIDIInputServiceLayer.pipe(
     Layer.provideMerge(DeferredMIDIAccessNoDeps),
     Layer.withSpan('SelectedMIDIInputWithAccessServiceNoDeps'),
-    Layer.satisfiesServicesType<never>(),
+    satisfiesNoDeps,
   )
 // background
 const KeyboardButtonMappingLayerNoDeps = KeyboardButtonMappingLayer.pipe(
   Layer.provide(AllConstantsAndBusesNoDeps),
   Layer.withSpan('KeyboardButtonMappingLayerNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 // background
 const MIDIPadButtonMappingLayerNoDeps = MIDIPadButtonMappingLayer.pipe(
   Layer.provide(AllConstantsAndBusesNoDeps),
   Layer.provide(SelectedMIDIInputWithAccessServiceNoDeps),
   Layer.withSpan('MIDIPadButtonMappingLayerNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 // background
 const OnScreenButtonMappingLayerNoDeps = OnScreenButtonMappingLayer.pipe(
   Layer.provide(AllConstantsAndBusesNoDeps),
   Layer.withSpan('OnScreenButtonMappingLayerNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 // background
@@ -149,14 +142,11 @@ const AllButtonMappingLayerNoDeps = Layer.mergeAll(
   KeyboardButtonMappingLayerNoDeps,
   MIDIPadButtonMappingLayerNoDeps,
   OnScreenButtonMappingLayerNoDeps,
-).pipe(
-  Layer.withSpan('AllButtonMappingLayerNoDeps'),
-  Layer.satisfiesServicesType<never>(),
-)
+).pipe(Layer.withSpan('AllButtonMappingLayerNoDeps'), satisfiesNoDeps)
 
 const RootDirectoryHandleNoDeps = RootDirectoryHandleLayer.pipe(
   Layer.withSpan('RootDirectoryHandleNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const LoadedAssetSizeEstimationMapNoDeps =
@@ -164,25 +154,24 @@ const LoadedAssetSizeEstimationMapNoDeps =
     Layer.provide(RootDirectoryHandleNoDeps),
     Layer.provide(AllConstantsNoDeps),
     Layer.withSpan('LoadedAssetSizeEstimationMapNoDeps'),
-    Layer.satisfiesServicesType<never>(),
+    satisfiesNoDeps,
   )
 
 const OpfsWritableHandleManagerNoDeps = OpfsWritableHandleManagerLayer.pipe(
   Layer.provide(LoadedAssetSizeEstimationMapNoDeps),
   Layer.provide(RootDirectoryHandleNoDeps),
   Layer.withSpan('OpfsWritableHandleManagerNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
-const DeferredAudioContextNoDeps = DeferredAudioContextServiceLayer.pipe(
-  Layer.satisfiesServicesType<never>(),
-)
+const DeferredAudioContextNoDeps =
+  DeferredAudioContextServiceLayer.pipe(satisfiesNoDeps)
 
 const AudioBufferStoreNoDeps = AudioBufferStoreLayer.pipe(
   Layer.provide(DeferredAudioContextNoDeps),
   Layer.provide(RootDirectoryHandleNoDeps),
   Layer.provide(LoadedAssetSizeEstimationMapNoDeps),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 // Every WebAudio side effect the playback state machine
@@ -199,19 +188,19 @@ const WebAudioSideEffectsNoDeps = Layer.mergeAll(
 ).pipe(
   Layer.provide(DeferredAudioContextNoDeps),
   Layer.withSpan('WebAudioSideEffectsNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const AppPlaybackStateSubscriptionRefNoDeps =
   AppPlaybackStateSubscriptionRefLayer.pipe(
     Layer.withSpan('AppPlaybackStateSubscriptionRefNoDeps'),
-    Layer.satisfiesServicesType<never>(),
+    satisfiesNoDeps,
   )
 
 const CleanupFiberMakerNoDeps = CleanupFiberMakerLayer.pipe(
   Layer.provide(AppPlaybackStateSubscriptionRefNoDeps),
   Layer.withSpan('CleanupFiberMakerNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const AppPlaybackStateServiceNoDeps = AppPlaybackStateServiceLayer.pipe(
@@ -224,7 +213,7 @@ const AppPlaybackStateServiceNoDeps = AppPlaybackStateServiceLayer.pipe(
   Layer.provide(AllBusesNoDeps),
   Layer.provide(WebAudioSideEffectsNoDeps),
   Layer.withSpan('AppPlaybackStateServiceNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const DownloadManagerNoDeps = DownloadManagerLayer.pipe(
@@ -232,45 +221,42 @@ const DownloadManagerNoDeps = DownloadManagerLayer.pipe(
   Layer.provide(LoadedAssetSizeEstimationMapNoDeps),
   Layer.provide(OpfsWritableHandleManagerNoDeps),
   Layer.withSpan('DownloadManagerNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 // background
 const AssetDownloadSchedulerNoDeps = AssetDownloadSchedulerLayer.pipe(
   Layer.provide(DownloadManagerNoDeps),
   Layer.withSpan('AssetDownloadSchedulerNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const ChordParamButtonServiceNoDeps = ChordParamButtonServiceLayer.pipe(
   Layer.provide(ChordInputBusNoDeps),
   Layer.provide(AppPlaybackStateServiceNoDeps),
   Layer.withSpan('ChordParamButtonServiceNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const PatternParamButtonServiceNoDeps = PatternParamButtonServiceLayer.pipe(
   Layer.provide(PatternInputBusNoDeps),
   Layer.provide(AppPlaybackStateServiceNoDeps),
   Layer.withSpan('PatternParamButtonServiceNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const StrengthParamButtonServiceNoDeps = StrengthParamButtonServiceLayer.pipe(
   Layer.provide(StrengthInputBusNoDeps),
   Layer.provide(AppPlaybackStateServiceNoDeps),
   Layer.withSpan('StrengthParamButtonServiceNoDeps'),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
 )
 
 const ParamButtonServiceNoDeps = Layer.mergeAll(
   ChordParamButtonServiceNoDeps,
   PatternParamButtonServiceNoDeps,
   StrengthParamButtonServiceNoDeps,
-).pipe(
-  Layer.withSpan('ParamButtonServiceNoDeps'),
-  Layer.satisfiesServicesType<never>(),
-)
+).pipe(Layer.withSpan('ParamButtonServiceNoDeps'), satisfiesNoDeps)
 
 export const AppLayer = Layer.mergeAll(
   ParamButtonServiceNoDeps,
@@ -281,7 +267,7 @@ export const AppLayer = Layer.mergeAll(
   Layer.provideMerge(Logger.layer([Logger.consolePrettyBrowser()])),
   Layer.withSpan('AppLayer'),
   Layer.provide(TracingLive),
-  Layer.satisfiesServicesType<never>(),
+  satisfiesNoDeps,
   // Layer.provideMerge(Logger.minimumLogLevel(LogLevel.Warning)),
 )
 
