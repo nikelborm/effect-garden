@@ -9,7 +9,7 @@
     "@effect/tsgo": "catalog:",
     "@effect/vitest": "catalog:",
     "@evadev/tsconfig": "workspace:^",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "effect": "catalog:",
     "oxlint": "catalog:",
     "rolldown": "catalog:",

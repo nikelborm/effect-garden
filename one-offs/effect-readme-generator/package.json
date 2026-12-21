@@ -14,7 +14,7 @@
   },
   "peerDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "effect": "catalog:"
   },
   "dependencies": {

@@ -86,7 +86,7 @@
     "@trellisform/database": "workspace:^",
     "@trellisform/database-effect-schema": "workspace:^",
     "@trellisform/model": "workspace:^",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "@types/node": "catalog:",
     "@types/parse-link-header": "catalog:",
     "@types/pg": "catalog:",

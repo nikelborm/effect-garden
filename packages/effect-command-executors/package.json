@@ -15,7 +15,7 @@
   "peerDependencies": {
     "@effect/platform-node-shared": "catalog:",
     "@effect/vitest": "catalog:",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "@types/node": "catalog:",
     "effect": "catalog:"
   },

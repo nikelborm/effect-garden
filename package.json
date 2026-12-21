@@ -66,7 +66,7 @@
     "effect-octokit-layer": "^1.15.1",
     "@handfish/drizzle-effect": "^0.0.17",
     "ts-patch": "^4.0.1",
-    "@types/bun": "^1.5.0",
+    "bun-types": "^1.5.0",
     "tsafe": "^1.8.5",
     "@vitest/coverage-v8": "^5.1.2",
     "vitest": "^5.1.2",
@@ -204,8 +204,5 @@
     "max": "zellij list-sessions --no-formatting | grep -E 'max .* \\(EXITED - attach to resurrect\\)' > /dev/null && zellij delete-session --force max; zellij --layout midi-demo.kdl attach --create max",
     "lint:css": "PATTERN='packages/*/src/**/*.{ts,tsx}'; chokidar $PATTERN --initial --command \"stylelint '$PATTERN'\"",
     "todo-lint:css": "bunx onchange \"**/*\" -- bunx prettier --write --ignore-unknown {{changed}}"
-  },
-  "patchedDependencies": {
-    "@stryker-mutator/instrumenter@9.6.1": "patches/@stryker-mutator%2Finstrumenter@9.6.1.patch"
   }
 }

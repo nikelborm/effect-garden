@@ -14,7 +14,7 @@
   },
   "peerDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "effect": "catalog:"
   },
   "homepage": "https://github.com/nikelborm/effect-garden/tree/main/packages/archive-compress-encrypt-and-back#readme",

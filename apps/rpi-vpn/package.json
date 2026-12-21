@@ -1,18 +1,58 @@
 {
   "name": "@evadev/rpi-vpn",
-  "version": "0.1.0",
-  "private": false,
   "type": "module",
+  "version": "0.1.0",
+  "description": "Raspberry Pi sing-box VPN daemon with Throne subscription updates, TUN routing and a kill-switch",
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@effect/tsgo": "catalog:",
+    "@evadev/tsconfig": "workspace:^",
+    "bun-types": "catalog:",
+    "oxlint": "catalog:",
+    "ts-namespace-import": "catalog:",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "effect": "catalog:"
+  },
+  "homepage": "https://github.com/nikelborm/effect-garden/tree/main/apps/rpi-vpn#readme",
+  "bugs": {
+    "url": "https://github.com/nikelborm/effect-garden/issues",
+    "email": "evadev@duck.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/nikelborm/effect-garden.git",
+    "directory": "apps/rpi-vpn"
+  },
   "scripts": {
     "start": "bun run src/main.ts",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@effect/platform-bun": "4.2.1",
-    "effect": "4.2.1"
+  "author": {
+    "name": "nikelborm",
+    "email": "evadev@duck.com",
+    "url": "https://github.com/nikelborm"
   },
-  "devDependencies": {
-    "bun-types": "1.5.0",
-    "typescript": "^7.1.2"
+  "contributors": [
+    {
+      "name": "nikelborm",
+      "email": "evadev@duck.com",
+      "url": "https://github.com/nikelborm"
+    }
+  ],
+  "maintainers": [
+    {
+      "name": "nikelborm",
+      "email": "evadev@duck.com",
+      "url": "https://github.com/nikelborm"
+    }
+  ],
+  "license": "MIT",
+  "private": false,
+  "publishConfig": {
+    "access": "public",
+    "provenance": false
   }
 }

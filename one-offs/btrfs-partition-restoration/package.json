@@ -7,7 +7,7 @@
     "@biomejs/biome": "catalog:",
     "@effect/tsgo": "catalog:",
     "@evadev/tsconfig": "workspace:^",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "oxlint": "catalog:",
     "ts-namespace-import": "catalog:",
     "ts-patch": "catalog:",

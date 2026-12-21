@@ -19,7 +19,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@types/bun": "catalog:"
+    "bun-types": "catalog:"
   },
   "homepage": "https://github.com/nikelborm/effect-garden/tree/main/packages/bliss-audio-ts#readme",
   "bugs": {

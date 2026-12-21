@@ -3,7 +3,7 @@
 
 // TODO: this module is an unfinished idea (pre-existing, not a v3 -> v4
 // rename): it referenced an undeclared `cacheFilePath`, a `Bun` global without
-// `@types/bun`, a bare `pipe` import, `{} as any` executors, and v3-only APIs
+// `bun-types`, a bare `pipe` import, `{} as any` executors, and v3-only APIs
 // (`Effect.makeSemaphore` -> `Semaphore.make`, `Layer.scoped` -> `Layer.effect`,
 // `Schema.decodeUnknownEither` -> `Schema.decodeUnknownExit/Effect`,
 // `@effect/platform/FileSystem` -> `effect/FileSystem`). It is intentionally

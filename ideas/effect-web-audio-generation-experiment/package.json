@@ -7,7 +7,7 @@
     "@biomejs/biome": "catalog:",
     "@effect/tsgo": "catalog:",
     "@evadev/tsconfig": "workspace:^",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "@types/webref__idl": "workspace:^",
     "@webref/idl": "catalog:",
     "oxlint": "catalog:",

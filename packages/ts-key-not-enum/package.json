@@ -10,7 +10,7 @@
     "@evadev/tsconfig": "workspace:^",
     "@mdx-js/mdx": "catalog:",
     "@microsoft/tsdoc": "catalog:",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "@types/unist": "catalog:",
     "effect": "catalog:",
     "gray-matter": "catalog:",

@@ -8,7 +8,7 @@
     "@effect/tsgo": "catalog:",
     "@effect/vitest": "catalog:",
     "@evadev/tsconfig": "workspace:^",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "oxlint": "catalog:",
     "ts-namespace-import": "catalog:",
     "ts-patch": "catalog:",

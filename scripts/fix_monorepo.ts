@@ -761,7 +761,7 @@ const ensureBiomeAndOxlintDepsAreInAllPackages = Effect.gen(function* () {
 }).pipe(Effect.withSpan('ensureBiomeAndOxlintDepsAreInAllPackages'))
 
 const shouldBePeerDep = (name: string) =>
-  ['effect', '@types/node', '@types/bun'].includes(name) ||
+  ['effect', '@types/node', '@types/bun', 'bun-types'].includes(name) ||
   name.startsWith('@effect/')
 
 const ensureEffectDepsArePeerDeps = Effect.gen(function* () {

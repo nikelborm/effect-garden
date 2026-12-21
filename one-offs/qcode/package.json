@@ -8,7 +8,7 @@
     "@effect/tsgo": "catalog:",
     "@evadev/effect-helpers": "workspace:^",
     "@evadev/tsconfig": "workspace:^",
-    "@types/bun": "catalog:",
+    "bun-types": "catalog:",
     "oxlint": "catalog:",
     "rolldown": "catalog:",
     "ts-namespace-import": "catalog:",
