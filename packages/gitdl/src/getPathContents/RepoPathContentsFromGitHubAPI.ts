@@ -1,11 +1,17 @@
+import type { Octokit } from '@octokit/core'
 import { RequestError } from '@octokit/request-error'
-import type { OctokitResponse } from '@octokit/types'
+import type { Endpoints, OctokitResponse } from '@octokit/types'
 
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 
 import {
+  type GitHubApiAuthRatelimitedError,
+  type GitHubApiBadCredentialsError,
+  type GitHubApiGeneralServerError,
+  type GitHubApiGeneralUserError,
   GitHubApiNoCommitFoundForGitRefError,
+  type GitHubApiRatelimitedError,
   GitHubApiRepoIsEmptyError,
   GitHubApiThingNotExistsOrYouDontHaveAccessError,
   parseCommonGitHubApiErrors,
@@ -13,12 +19,33 @@ import {
 import { InputConfigTag } from '../configContext.ts'
 import { OctokitTag } from '../octokit.ts'
 
-// TODO make better typesignature so that it actually reflects what's returned:
+// TODO: make better typesignature so that it actually reflects what's returned:
 // stream or parsed body use params as a generic. (but generally fuck github API
 // and their fucking octokit)
-export const RepoPathContentsFromGitHubAPI = Effect.fn(
-  'getRepoPathContentsFromGitHubAPI',
-)(function* (format: 'object' | 'raw', streamBody?: boolean) {
+
+// TODO: octokit sucks ass consistently. it can't even release 2 versions with
+// making one available consistenlt with others which creates v18 and v19
+// versions of @octokit/types and I had to manually declare the type
+export const RepoPathContentsFromGitHubAPI: (
+  format: 'object' | 'raw',
+  streamBody?: boolean,
+) => Effect.Effect<
+  Endpoints['GET /repos/{owner}/{repo}/contents/{path}']['response'],
+  | Cause.UnknownError
+  | RequestError
+  | GitHubApiRepoIsEmptyError
+  | GitHubApiNoCommitFoundForGitRefError
+  | GitHubApiThingNotExistsOrYouDontHaveAccessError
+  | GitHubApiBadCredentialsError
+  | GitHubApiAuthRatelimitedError
+  | GitHubApiRatelimitedError
+  | GitHubApiGeneralServerError
+  | GitHubApiGeneralUserError,
+  Octokit | InputConfigTag
+> = Effect.fn('getRepoPathContentsFromGitHubAPI')(function* (
+  format: 'object' | 'raw',
+  streamBody?: boolean,
+) {
   const octokit = yield* OctokitTag
 
   const { gitRef, pathToEntityInRepo, repo } = yield* InputConfigTag
