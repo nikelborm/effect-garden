@@ -46,7 +46,7 @@ export const makeCookieAwareLayer = (
       const initial = initialCookies
         ? parseUserCookies(initialCookies)
         : Cookies.empty
-      const ref = yield* Ref.make(initial)
+      const ref = yield* Ref.make(initial.cookies)
       return HttpClient.withCookiesRef(base, ref)
     }),
   )
