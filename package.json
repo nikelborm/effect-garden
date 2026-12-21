@@ -7,6 +7,7 @@
     "@evadev/ace": "workspace:^",
     "@evadev/backend-config": "workspace:^",
     "@evadev/effect-helpers": "workspace:^",
+    "@evadev/rpi-vpn": "workspace:^",
     "@evadev/effect-landscape": "workspace:^",
     "@evadev/effect-schema-i18n": "workspace:^",
     "@evadev/github-extract-issues": "workspace:^",
@@ -179,11 +180,13 @@
     "remark-mdx": "^3",
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
-    "is-kit": "^1.15.3"
+    "is-kit": "^1.15.3",
+    "type-plus": "^8.0.1"
   },
   "workspaces": [
     "ideas/*",
     "apps/next-midi-demo",
+    "apps/rpi-vpn",
     "apps/trellisform/*",
     "one-offs/*",
     "packages/*",
@@ -201,5 +204,8 @@
     "max": "zellij list-sessions --no-formatting | grep -E 'max .* \\(EXITED - attach to resurrect\\)' > /dev/null && zellij delete-session --force max; zellij --layout midi-demo.kdl attach --create max",
     "lint:css": "PATTERN='packages/*/src/**/*.{ts,tsx}'; chokidar $PATTERN --initial --command \"stylelint '$PATTERN'\"",
     "todo-lint:css": "bunx onchange \"**/*\" -- bunx prettier --write --ignore-unknown {{changed}}"
+  },
+  "patchedDependencies": {
+    "@stryker-mutator/instrumenter@9.6.1": "patches/@stryker-mutator%2Finstrumenter@9.6.1.patch"
   }
 }

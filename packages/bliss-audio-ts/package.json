@@ -102,8 +102,5 @@
     "!**/*.test.*",
     "!**/*.tsbuildinfo",
     "!**/scratchpad.*"
-  ],
-  "patchedDependencies": {
-    "@stryker-mutator/instrumenter@9.6.1": "patches/@stryker-mutator%2Finstrumenter@9.6.1.patch"
-  }
+  ]
 }

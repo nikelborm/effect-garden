@@ -1,7 +1,7 @@
 {
-  "name": "rpi-vpn",
+  "name": "@evadev/rpi-vpn",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "scripts": {
     "start": "bun run src/main.ts",

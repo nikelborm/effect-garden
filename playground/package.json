@@ -163,6 +163,7 @@
     "tslib": "catalog:",
     "tstyche": "catalog:",
     "type-fest": "catalog:",
+    "type-plus": "catalog:",
     "typescript": "catalog:",
     "undici": "^8.12.1",
     "unified": "catalog:",
