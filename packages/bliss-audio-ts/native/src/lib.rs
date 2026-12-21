@@ -281,7 +281,7 @@ fn song_meta_value(song: &Song) -> serde_json::Value {
         disc_number: song.disc_number,
         genre: song.genre.clone(),
         duration_secs: song.duration.as_secs_f64(),
-        features_version: u16::from(song.features_version),
+        features_version: u16::from(song.features_version()),
         cue_info: song.cue_info.as_ref().map(|ci| CueInfoJson {
             cue_path: ci.cue_path.to_string_lossy().into_owned(),
             audio_file_path: ci.audio_file_path.to_string_lossy().into_owned(),
