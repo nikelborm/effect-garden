@@ -42,6 +42,24 @@ import { resumeParkedTui } from './suspend-guard.ts'
 // TODO: add prioritisation kinda like zoxide so that commonly used stuff is put
 // at the bottom
 
+// TODO: add handling of cases when the actual directory and/or workspace file
+// doesn't exist (for example when it was deleted since the last cache was
+// captured when it was still active). it should report than and let the user
+// come back and choose the new directory and no new rescans should happen and
+// it should immediately suggest already scanned or in-process accumulated
+// results and keep populating them kinda like in the same pattern that durable
+// streams are using. it likely would also require me to rearchitecture how I
+// approach mutable set value and wrap the actual operations on it in effect to
+// be canonical. we need to make sure that for such cases population stream of
+// available for selection entries would not stop increasing even after fzf is
+// closed the first time. at the moment it reports misleading error as if vs
+// code binary is not found even though it likely reacts to the standard error
+// when something isn't found:
+// [06:07:02.296] ERROR (#1): VS Code (`code` binary) is not found. Are you
+// using VS Code Insiders? This error might also be caused by missing PATH. Try
+// `qcode cache-path` in a shell where it resolves successfully to remember full
+// PATH Press Enter to close...
+
 export const DIR_ICON = Config.String('QCODE_DIR_ICON').pipe(
   Config.withDefault('\ue5ff'), // 
   // fzf uses tabs and newlines to delimit and separate entries.
