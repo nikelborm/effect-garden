@@ -1,7 +1,11 @@
 {
   "extends": "@evadev/tsconfig",
   "compilerOptions": {
-    "types": ["bun-types"]
+    "types": ["bun-types"],
+    // main.ts dynamically imports a .ts path via a variable, so with
+    // importHelpers tsc would emit __rewriteRelativeImportExtension imported
+    // from "tslib" (TS2354, tslib is not a dependency here); false inlines it
+    "importHelpers": false
   },
   "include": ["**/*.ts"],
   "exclude": [
