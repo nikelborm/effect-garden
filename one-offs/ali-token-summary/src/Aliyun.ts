@@ -13,11 +13,12 @@
  * payload; validating it is the caller's job, via Schema.
  */
 import * as EArray from 'effect/Array'
-import type * as Cause from 'effect/Cause'
 import * as Context from 'effect/Context'
-import * as Crypto from 'effect/Crypto'
+import * as Mac from 'effect/crypto/Mac'
+import * as SecureRandom from 'effect/crypto/SecureRandom'
 import * as DateTime from 'effect/DateTime'
 import * as Effect from 'effect/Effect'
+import * as Base64 from 'effect/encoding/Base64'
 import { flow } from 'effect/Function'
 import * as HttpClient from 'effect/http/HttpClient'
 import * as HttpClientRequest from 'effect/http/HttpClientRequest'
@@ -51,7 +52,8 @@ export class AliyunApi extends Context.Service<
 /** Signs the request locally and sends it straight to the service. */
 export const layerHttp = Effect.gen(function* () {
   const client = yield* HttpClient.HttpClient
-  const crypto = yield* Crypto.Crypto
+  const mac = yield* Mac.Mac
+  const secureRandom = yield* SecureRandom.SecureRandom
   const acquireCredentials = yield* Credentials.Credentials
 
   const call = Effect.fn('AliyunApi.http')(function* (
@@ -66,7 +68,7 @@ export const layerHttp = Effect.gen(function* () {
         ),
         // Replay protection: the service rejects a nonce it has seen before.
         nonce: Effect.mapError(
-          crypto.randomUUIDv4,
+          secureRandom.uuidV4(),
           AliyunError.passthroughCause('Could not generate a signature nonce'),
         ),
         // The service rejects sub-second precision in Timestamp.
@@ -87,8 +89,7 @@ export const layerHttp = Effect.gen(function* () {
       AccessKeyId: credentials.accessKeyId,
       // The only values Signature Version 1.0 accepts, and there is no
       // HMAC-free way out: the newer V3 scheme signs with ACS3-HMAC-SHA256
-      // as its sole algorithm. Since effect's Crypto offers digests but no
-      // HMAC, `sign` reaches for Bun's hasher.
+      // as its sole algorithm.
       SignatureMethod: 'HMAC-SHA1',
       SignatureVersion: '1.0',
       SignatureNonce: nonce,
@@ -98,10 +99,16 @@ export const layerHttp = Effect.gen(function* () {
     const canonicalQuery = canonicalizeQuery(payload)
 
     const signature = yield* Effect.mapError(
-      sign(Redacted.value(credentials.accessKeySecret), 'GET', canonicalQuery),
+      signWithMac(
+        Redacted.value(credentials.accessKeySecret),
+        'GET',
+        canonicalQuery,
+      )(mac),
       AliyunError.passthroughCause('Could not sign the request'),
     )
 
+    // Specifically isn't a URL object because we can't sort properties in it
+    // and store it as a string canonicalQuery
     const url = `https://${bssOpenApi.host}/?${canonicalQuery}&Signature=${alibabaEncodeURIComponent(signature)}`
 
     const response = yield* HttpClientRequest.get(url).pipe(
@@ -265,23 +272,22 @@ export const canonicalizeQuery = (parameters: Record<string, string>): string =>
     .map(flow(EArray.map(alibabaEncodeURIComponent), EArray.join('=')))
     .join('&')
 
-const makeHmacSha1Base64 = (
-  key: string,
-  message: string,
-): Effect.Effect<string, Cause.UnknownError> =>
-  Effect.try(() => {
-    const hasher = new Bun.CryptoHasher('sha1', key)
-    hasher.update(message)
-    return hasher.digest('base64')
-  })
+const encoder = new TextEncoder()
+
+const signWithMac =
+  (secret: string, method: string, canonicalQuery: string) =>
+  (mac: Mac.Mac['Service']) =>
+    Mac.key(Mac.hmacSha1, encoder.encode(`${secret}&`)).pipe(
+      Effect.flatMap(key =>
+        mac.sign(
+          key,
+          encoder.encode(
+            `${method}&${alibabaEncodeURIComponent('/')}&${alibabaEncodeURIComponent(canonicalQuery)}`,
+          ),
+        ),
+      ),
+      Effect.map(Base64.encode),
+    )
 
 /** Signature Version 1.0: sign `METHOD&/&<canonical query>` with `secret&`. */
-export const sign = (
-  secret: string,
-  method: string,
-  canonicalQuery: string,
-): Effect.Effect<string, Cause.UnknownError> =>
-  makeHmacSha1Base64(
-    `${secret}&`,
-    `${method}&${alibabaEncodeURIComponent('/')}&${alibabaEncodeURIComponent(canonicalQuery)}`,
-  )
+export const sign = flow(signWithMac, sign => Mac.Mac.use(sign))

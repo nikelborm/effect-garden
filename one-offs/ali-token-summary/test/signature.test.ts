@@ -1,3 +1,4 @@
+import * as BunCrypto from '@effect/platform-bun/BunCrypto'
 import { expect, it, test } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 
@@ -34,7 +35,7 @@ it.effect('reproduces the signature from the documented example', () =>
         'testsecret',
         'GET',
         Aliyun.canonicalizeQuery(documentedRequest),
-      ),
+      ).pipe(Effect.provide(BunCrypto.layerMac)),
     ).toBe('OLeaidS1JvxuMvnyHOwuJ+uX5qY=')
   }),
 )

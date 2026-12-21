@@ -1,6 +1,7 @@
 /**
  * `ali-summary` - per-model Alibaba Cloud Model Studio spend, at full precision.
  */
+import * as BunCrypto from '@effect/platform-bun/BunCrypto'
 import * as BunHttpClient from '@effect/platform-bun/BunHttpClient'
 import * as BunRuntime from '@effect/platform-bun/BunRuntime'
 import * as BunServices from '@effect/platform-bun/BunServices'
@@ -187,6 +188,8 @@ const AppLayer = Credentials.layer.pipe(
   Layer.provideMerge(CurrencyConverter.layer),
   Layer.provideMerge(BunHttpClient.layer),
   Layer.provideMerge(BunServices.layer),
+  Layer.provideMerge(BunCrypto.layerSecureRandom),
+  Layer.provideMerge(BunCrypto.layerMac),
   // Both built-in loggers write to stdout by default, which would corrupt
   // `--json`. Logs are diagnostics, not output, so send them to stderr
   // always: nothing is dropped and stdout stays parseable.
