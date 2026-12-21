@@ -32,8 +32,8 @@
     "directory": "packages/bliss-audio-ts"
   },
   "scripts": {
-    "build": "bun run --parallel build:ts build:native",
     "b": "bun run build",
+    "build": "bun run --parallel build:ts build:native",
     "build:native": "cd native && cargo build --release",
     "build:native-debug": "cd native && cargo build",
     "build:ts": "tsc",

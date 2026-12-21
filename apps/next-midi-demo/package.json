@@ -47,17 +47,17 @@
     "@serwist/next": "catalog:",
     "@serwist/turbopack": "catalog:",
     "@wyw-in-js/babel-preset": "catalog:",
+    "@yak/react": "catalog:",
+    "@yak/swc": "catalog:",
     "effect-web-audio": "workspace:^",
     "effect-web-midi": "workspace:^",
     "next": "catalog:",
-    "next-yak": "catalog:",
     "postcss-styled-syntax": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "serwist": "catalog:",
     "ts-key-not-enum": "workspace:^",
-    "type-plus": "catalog:",
-    "yak-swc": "catalog:"
+    "type-plus": "catalog:"
   },
   "homepage": "https://github.com/nikelborm/effect-garden/tree/main/apps/next-midi-demo#readme",
   "bugs": {

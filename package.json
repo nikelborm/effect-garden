@@ -95,7 +95,7 @@
     "@base-ui/react": "^1.10.0",
     "@fp-ts/optic": "^0.25.0",
     "@serwist/next": "^9.6.0",
-    "next-yak": "^10.0.0",
+    "@yak/react": "^10.2.3",
     "postcss-styled-syntax": "^0.7.4",
     "serwist": "^9.6.0",
     "yaml": "^2.9.1",
@@ -169,7 +169,7 @@
     "@effect/vitest": "4.2.1",
     "effect": "4.2.1",
     "@serwist/turbopack": "^9.6.0",
-    "yak-swc": "^9.10.3",
+    "@yak/swc": "^10.2.3",
     "@serwist/cli": "^9.6.0",
     "date-fns": "^4.4.0",
     "picocolors": "^1.1.1",
@@ -204,5 +204,15 @@
     "max": "zellij list-sessions --no-formatting | grep -E 'max .* \\(EXITED - attach to resurrect\\)' > /dev/null && zellij delete-session --force max; zellij --layout midi-demo.kdl attach --create max",
     "lint:css": "PATTERN='packages/*/src/**/*.{ts,tsx}'; chokidar $PATTERN --initial --command \"stylelint '$PATTERN'\"",
     "todo-lint:css": "bunx onchange \"**/*\" -- bunx prettier --write --ignore-unknown {{changed}}"
-  }
+  },
+  "trustedDependencies": [
+    "@julusian/midi",
+    "@prisma/client",
+    "@swc/core",
+    "better-sqlite3",
+    "classic-level",
+    "esbuild",
+    "msgpackr-extract",
+    "protobufjs"
+  ]
 }

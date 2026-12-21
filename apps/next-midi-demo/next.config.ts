@@ -1,5 +1,5 @@
+import { withYak } from '@yak/react/withYak'
 import type { NextConfig } from 'next'
-import { withYak } from 'next-yak/withYak'
 
 const nextConfig: NextConfig = {
   headers() {

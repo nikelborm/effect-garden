@@ -1,6 +1,7 @@
 /** @effect-diagnostics globalConsole:off */
+
+import { styled } from '@yak/react'
 import type * as EMIDIPort from 'effect-web-midi/EMIDIPort'
-import { styled } from 'next-yak'
 
 import * as Hooks from '@effect/atom-react/Hooks'
 import * as EArray from 'effect/Array'

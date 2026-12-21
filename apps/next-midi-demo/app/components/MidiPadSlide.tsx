@@ -3,7 +3,7 @@
 'use client'
 
 import { Button as BaseButton } from '@base-ui/react/button'
-import { styled } from 'next-yak'
+import { styled } from '@yak/react'
 
 import * as Hooks from '@effect/atom-react/Hooks'
 import * as AsyncResult from 'effect/reactivity/AsyncResult'

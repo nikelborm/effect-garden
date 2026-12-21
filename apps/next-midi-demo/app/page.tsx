@@ -3,7 +3,7 @@
 
 import * as EAudioContext from 'effect-web-audio/EAudioContext'
 import type * as EMIDIInput from 'effect-web-midi/EMIDIInput'
-import { styled } from 'next-yak'
+import { styled } from '@yak/react'
 import { useEffect, useState } from 'react'
 
 import * as Hooks from '@effect/atom-react/Hooks'
