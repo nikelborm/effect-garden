@@ -15,6 +15,7 @@ import * as Order from 'effect/Order'
 import * as Path from 'effect/Path'
 import * as ChildProcess from 'effect/process/ChildProcess'
 import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner'
+import type * as CommandLine from 'effect/process/CommandLine'
 import * as Result from 'effect/Result'
 import * as Stream from 'effect/Stream'
 import * as EffectString from 'effect/String'
@@ -36,7 +37,7 @@ class MarkdownStdoutPrinter extends Context.Service<
 
 export const layerFromCmdToPipeMdThrough = (
   templates: TemplateStringsArray,
-  ...expressions: ReadonlyArray<ChildProcess.TemplateExpression>
+  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
 ) =>
   pipe(
     ChildProcessSpawner.ChildProcessSpawner.useSync(
