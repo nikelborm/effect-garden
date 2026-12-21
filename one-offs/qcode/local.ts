@@ -40,7 +40,7 @@ import { resumeParkedTui } from './suspend-guard.ts'
 // TODO: persistent settings integration
 
 // TODO: add prioritisation kinda like zoxide so that commonly used stuff is put
-// at the bottom
+// at the bottom. should have cached memory
 
 // TODO: add handling of cases when the actual directory and/or workspace file
 // doesn't exist (for example when it was deleted since the last cache was
