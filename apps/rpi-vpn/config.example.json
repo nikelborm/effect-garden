@@ -1,0 +1,86 @@
+{
+  "selectedProfile": "Turkey Hysteria2",
+  "subscriptionUserAgent": "Throne/1.0.0",
+  "updateCron": "0 4 * * *",
+  "tunInterface": "tun0",
+  "tunAddress": ["172.19.0.1/24"],
+  "tunMtu": 1500,
+  "mixedPort": 2080,
+  "dnsRemoteUrls": ["tls://8.8.8.8", "https://8.8.8.8/dns-query"],
+  "dnsDisableCache": true,
+  "privateCidrs": [
+    "127.0.0.0/8",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "169.254.0.0/16",
+    "224.0.0.0/4",
+    "255.255.255.255/32"
+  ],
+  "lanCidrs": ["192.168.0.0/16"],
+  "killSwitchEnabled": true,
+  "singBoxUser": "sing-box",
+  "ruleSetUrls": {
+    "geoip-ru": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/ru.srs",
+    "geosite-ru": "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/country/geosite-ru.srs",
+    "geosite-category-ru": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ru.srs",
+    "geosite-ru-available-only-inside": "https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rules-dat/release/sing-box/rule-set-geosite/geosite-ru-available-only-inside.srs"
+  },
+  "rules": [
+    {
+      "name": "Route DNS",
+      "outbound": "direct",
+      "protocol": "dns",
+      "domainSuffix": [],
+      "ipCidr": [],
+      "ruleSet": [],
+      "processName": [],
+      "processPath": []
+    },
+    {
+      "name": "Simple Process Path Bypass",
+      "outbound": "direct",
+      "protocol": "",
+      "domainSuffix": [],
+      "ipCidr": [],
+      "ruleSet": [],
+      "processName": [],
+      "processPath": ["/usr/lib/systemd/systemd-resolved"]
+    },
+    {
+      "name": "Simple Address Bypass",
+      "outbound": "direct",
+      "protocol": "",
+      "domainSuffix": ["github.com", "githubassets.com", "githubusercontent.com"],
+      "ipCidr": [
+        "127.0.0.1/8",
+        "1.0.0.1",
+        "1.1.1.1",
+        "149.112.112.112",
+        "2001:4860:4860::8844",
+        "2001:4860:4860::8888",
+        "2606:4700:4700::1001",
+        "2606:4700:4700::1111",
+        "2620:fe::9",
+        "2620:fe::fe",
+        "8.8.4.4",
+        "8.8.8.8",
+        "9.9.9.9",
+        "100.104.39.2"
+      ],
+      "ruleSet": ["geoip-ru", "geosite-ru", "geosite-ru-available-only-inside", "geosite-category-ru"],
+      "processName": [],
+      "processPath": []
+    },
+    {
+      "name": "Simple Process Name Bypass",
+      "outbound": "direct",
+      "protocol": "",
+      "domainSuffix": [],
+      "ipCidr": [],
+      "ruleSet": [],
+      "processName": ["deltachat-rpc-server"],
+      "processPath": []
+    }
+  ]
+}

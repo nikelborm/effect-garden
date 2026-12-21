@@ -35,6 +35,12 @@ import { CACHE_DIR, isNotFoundError, PROJECTS_DIR } from './common.ts'
 import { resumeParkedTui } from './suspend-guard.ts'
 
 // TODO: add lock on the cache file
+// TODO: firecracker
+// TODO: zellij integration
+// TODO: persistent settings integration
+
+// TODO: add prioritisation kinda like zoxide so that commonly used stuff is put
+// at the bottom
 
 export const DIR_ICON = Config.String('QCODE_DIR_ICON').pipe(
   Config.withDefault('\ue5ff'), // 

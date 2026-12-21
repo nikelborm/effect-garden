@@ -1,0 +1,10 @@
+node_modules/
+dist/
+config.json
+state/
+subscription.url
+subscription.txt
+sing-box.json
+cache.db
+*.log
+.creds
