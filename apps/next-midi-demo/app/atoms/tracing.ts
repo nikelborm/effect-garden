@@ -1,24 +1,25 @@
-import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto/build/src/platform/browser'
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto/build/src/platform/browser'
-// import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http/build/esm/platform/browser'
-// import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http/build/esm/platform/browser'
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto'
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
+// import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http'
+// import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base'
-import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs/build/esm/platform/browser'
-// import { OTLPMetricExporter as ProtoOTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto/build/src/platform/browser'
+import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs'
+// import { OTLPMetricExporter as ProtoOTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 // import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import {
   BatchSpanProcessor,
-  type BufferConfig,
+  type BatchSpanProcessorOptions,
   type ReadableSpan,
   type SpanExporter,
-} from '@opentelemetry/sdk-trace-base'
+} from '@opentelemetry/sdk-trace'
 
 import * as WebSdk from '@effect/opentelemetry/WebSdk'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 // import * as LogLevel from 'effect/LogLevel'
 
-export interface ByteAwareBufferConfig extends BufferConfig {
+export interface ByteAwareBufferConfig
+  extends Omit<BatchSpanProcessorOptions, 'exporter'> {
   maxBatchBytes?: number
 }
 
@@ -27,7 +28,7 @@ export class ByteAwareBatchSpanProcessor extends BatchSpanProcessor {
   private currentBytes = 0
 
   constructor(exporter: SpanExporter, config: ByteAwareBufferConfig = {}) {
-    super(exporter, config)
+    super({ ...config, exporter })
     this.maxBatchBytes = config.maxBatchBytes ?? 4 * 1024 * 1024
   }
 
@@ -91,13 +92,12 @@ export const TracingLive = Layer.unwrap(
         maxExportBatchSize: 128,
         maxQueueSize: 1024,
       }),
-      spanProcessor: new BatchSpanProcessor(
+      spanProcessor: new BatchSpanProcessor({
         // biome-ignore lint/suspicious/noAssignInExpressions: intentional
-        (somebodyKillMe = new OTLPTraceExporter({ url: `/api/otel/traces` })),
-        // {
-        //   maxBatchBytes: 24_999,
-        // },
-      ),
+        exporter: (somebodyKillMe = new OTLPTraceExporter({
+          url: `/api/otel/traces`,
+        })),
+      }),
       // metricReader: new PeriodicExportingMetricReader({
       //   exporter: new ProtoOTLPMetricExporter({
       //     url: `https://api.axiom.co/v1/metrics`,
