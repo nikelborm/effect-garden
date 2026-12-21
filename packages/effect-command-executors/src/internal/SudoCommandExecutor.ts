@@ -54,6 +54,7 @@ const toCommandInput = (
 ): ChildProcess.CommandInput | undefined => {
   if (stdin === undefined) return undefined
   if (typeof stdin === 'string') return stdin
+  if (typeof stdin === 'number') return stdin
   if (Stream.isStream(stdin)) return stdin
   return stdin.stream
 }
@@ -136,9 +137,10 @@ export const withSudo: {
           ? Stream.concat(passwordStream, parentStdin)
           : passwordStream,
       )
-    } else if (typeof input === 'string') {
-      // 'ignore' | 'overlapped': nothing meaningful to prepend after the
-      // password, so the password alone becomes stdin.
+    } else if (typeof input === 'string' || typeof input === 'number') {
+      // 'ignore' | 'overlapped' | fd number: nothing meaningful to prepend
+      // the password before, so the password alone becomes stdin (the fd's
+      // contents are dropped, as with 'ignore').
       stdin = withStdinStream(baseOptions.stdin, passwordStream)
     } else {
       stdin = withStdinStream(
