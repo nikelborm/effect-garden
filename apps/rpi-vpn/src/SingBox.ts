@@ -227,7 +227,7 @@ const remoteDnsServers = Effect.fn(function* (config: UserConfig) {
     else {
       const url = yield* Effect.try({
         try: () => new URL(raw),
-        catch: cause => SingBoxError.fromUnknownCause(cause),
+        catch: SingBoxError.fromUnknownCause,
       })
       servers.push({
         type: 'https',

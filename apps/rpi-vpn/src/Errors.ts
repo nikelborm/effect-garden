@@ -1,3 +1,5 @@
+import { wrapBaseClassSoSubclassesReceiveBoundStatics } from '@evadev/effect-helpers/wrapBaseClassSoSubclassesReceiveBoundStatics.ts'
+
 import type * as Cause from 'effect/Cause'
 import * as Schema from 'effect/Schema'
 
@@ -41,36 +43,41 @@ export type TaggedMessageErrorClass<Self, Tag extends string> = Schema.Class<
 }
 
 // Statics are methods, not arrow fields, so `this.make` builds the concrete
-// subclass — call them bound, and wrap rather than pass by reference.
+// subclass. Wrapping the class binds them to whichever subclass they are
+// accessed through, so they can be passed by reference (e.g.
+// `catch: SubscriptionError.fromUnknownCause`) instead of wrapped in an
+// arrow at every call site.
 export const TaggedMessageError =
   <Self>() =>
   <Tag extends string>(tag: Tag): TaggedMessageErrorClass<Self, Tag> =>
-    class extends (Schema.TaggedError<
-      Self,
-      { readonly brand: unique symbol }
-    >()(tag, fields) as unknown as TaggedMessageErrorClass<Self, Tag>) {
-      static override fromMessage(
-        strings: TemplateStringsArray,
-        ...values: ReadonlyArray<unknown>
-      ): Self {
-        return this.make({ message: interpolateMessage(strings, ...values) })
-      }
+    wrapBaseClassSoSubclassesReceiveBoundStatics(
+      class extends (Schema.TaggedError<
+        Self,
+        { readonly brand: unique symbol }
+      >()(tag, fields) as unknown as TaggedMessageErrorClass<Self, Tag>) {
+        static override fromMessage(
+          strings: TemplateStringsArray,
+          ...values: ReadonlyArray<unknown>
+        ): Self {
+          return this.make({ message: interpolateMessage(strings, ...values) })
+        }
 
-      static override passthroughCause(
-        strings: TemplateStringsArray,
-        ...values: ReadonlyArray<unknown>
-      ): (cause: Error) => Self {
-        const message = interpolateMessage(strings, ...values)
-        return (cause: Error) => this.make({ message, cause })
-      }
+        static override passthroughCause(
+          strings: TemplateStringsArray,
+          ...values: ReadonlyArray<unknown>
+        ): (cause: Error) => Self {
+          const message = interpolateMessage(strings, ...values)
+          return (cause: Error) => this.make({ message, cause })
+        }
 
-      static override fromUnknownCause(cause: unknown): Self {
-        return this.make({
-          message: cause instanceof Error ? cause.message : 'Unknown err',
-          cause: cause instanceof Error ? cause : new Error(String(cause)),
-        })
-      }
-    }
+        static override fromUnknownCause(cause: unknown): Self {
+          return this.make({
+            message: cause instanceof Error ? cause.message : 'Unknown err',
+            cause: cause instanceof Error ? cause : new Error(String(cause)),
+          })
+        }
+      },
+    )
 
 export const formatErrorChain = (cause: unknown): string => {
   const messages: Array<string> = []

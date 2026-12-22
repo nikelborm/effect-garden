@@ -134,22 +134,22 @@ const parseLink = (
   Result.gen(function* () {
     const url = yield* Result.try({
       try: () => new URL(line),
-      catch: cause => SubscriptionError.fromUnknownCause(cause),
+      catch: SubscriptionError.fromUnknownCause,
     })
     const name = yield* Result.try({
       try: () =>
         url.hash !== '' ? decodeURIComponent(url.hash.slice(1)) : url.hostname,
-      catch: cause => SubscriptionError.fromUnknownCause(cause),
+      catch: SubscriptionError.fromUnknownCause,
     })
     if (url.protocol === 'hysteria2:' || url.protocol === 'hy2:')
       return yield* Result.try({
         try: () => parseHysteria2(url, name),
-        catch: cause => SubscriptionError.fromUnknownCause(cause),
+        catch: SubscriptionError.fromUnknownCause,
       })
     if (url.protocol === 'ssh:')
       return yield* Result.try({
         try: () => parseSsh(url, name),
-        catch: cause => SubscriptionError.fromUnknownCause(cause),
+        catch: SubscriptionError.fromUnknownCause,
       })
     return yield* Result.fail(
       SubscriptionError.fromMessage`unsupported subscription link scheme "${url.protocol}" in profile "${name}"`,
