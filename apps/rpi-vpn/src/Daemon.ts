@@ -1,3 +1,4 @@
+import { fn } from '@evadev/effect-helpers/Effect.ts'
 import { formatErrorChain } from '@evadev/effect-helpers/Errors.ts'
 
 import * as Effect from 'effect/Effect'
@@ -22,6 +23,8 @@ import {
   updateSubscription,
 } from './Update.ts'
 
+const method = fn`Daemon`
+
 export const SING_BOX_UNIT = 'rpi-vpn-singbox.service'
 
 // The sing-box child is a transient systemd service (systemd-run), not a
@@ -40,20 +43,21 @@ export const isEnabled = Effect.gen(function* () {
   return text.trim() !== '0'
 })
 
-export const setEnabled = Effect.fn(function* (enabled: boolean) {
+export const { setEnabled } = method('setEnabled')(function* (
+  enabled: boolean,
+) {
   const stateDir = yield* StateDir
   const fs = yield* FileSystem.FileSystem
   yield* fs.makeDirectory(stateDir, { recursive: true })
   yield* fs.writeFileString(`${stateDir}/enabled`, enabled ? '1\n' : '0\n')
 })
 
-const singBoxIsActive = () =>
-  Effect.map(
-    runCaptureOrEcho`systemctl is-active ${SING_BOX_UNIT}`,
-    result => result.stdout.trim() === 'active',
-  )
+const singBoxIsActive = Effect.map(
+  runCaptureOrEcho`systemctl is-active ${SING_BOX_UNIT}`,
+  result => result.stdout.trim() === 'active',
+)
 
-const readHash = Effect.fn(function* (name: string) {
+const { readHash } = method('readHash')(function* (name: string) {
   const stateDir = yield* StateDir
   const fs = yield* FileSystem.FileSystem
   return (yield* Effect.orElseSucceed(
@@ -71,7 +75,7 @@ export const stopSingBox = Effect.gen(function* () {
   yield* Effect.logInfo('sing-box stopped')
 })
 
-const startSingBox = Effect.fn(function* (
+const { startSingBox } = method('startSingBox')(function* (
   config: UserConfig,
   singBoxPath: string,
 ) {
@@ -111,7 +115,7 @@ const startSingBox = Effect.fn(function* (
   }).pipe(Effect.scoped)
 })
 
-export const ensureSingBox = Effect.fn(
+export const { ensureSingBox } = method('ensureSingBox')(
   function* (config: UserConfig) {
     const stateDir = yield* StateDir
     const fs = yield* FileSystem.FileSystem
@@ -140,7 +144,7 @@ export const ensureSingBox = Effect.fn(
       return
     }
     if (!enabled) {
-      if (yield* singBoxIsActive()) yield* stopSingBox
+      if (yield* singBoxIsActive) yield* stopSingBox
       if (config.killSwitchEnabled && (yield* killSwitchIsActive))
         yield* removeKillSwitch
       return
@@ -148,8 +152,8 @@ export const ensureSingBox = Effect.fn(
     if (config.killSwitchEnabled)
       yield* applyKillSwitch(config, yield* desiredOutbounds)
     const runningHash = yield* readHash('running.hash')
-    if ((yield* singBoxIsActive()) && runningHash === desiredHash) return
-    if (yield* singBoxIsActive()) yield* stopSingBox
+    if ((yield* singBoxIsActive) && runningHash === desiredHash) return
+    if (yield* singBoxIsActive) yield* stopSingBox
     yield* startSingBox(config, singBox.value)
     yield* fs.writeFileString(`${stateDir}/running.hash`, `${desiredHash}\n`)
     yield* Effect.logInfo(
@@ -161,10 +165,10 @@ export const ensureSingBox = Effect.fn(
   ),
 )
 
-const tickUpdate = Effect.fn(
+const { tickUpdate } = method('tickUpdate')(
   function* (config: UserConfig) {
     const killSwitchOn = yield* killSwitchIsActive
-    const tunnelUp = yield* singBoxIsActive()
+    const tunnelUp = yield* singBoxIsActive
     // Fail-closed means no direct fetch while the kill-switch can drop it;
     // go through the local mixed inbound of the running tunnel instead.
     const allowDirect = !killSwitchOn || tunnelUp
@@ -180,7 +184,7 @@ const tickUpdate = Effect.fn(
   ),
 )
 
-export const daemon = Effect.gen(function* () {
+export const { daemon } = method('daemon')(function* () {
   const config = yield* loadConfig
   const configFile = yield* ConfigFile
   const stateDir = yield* StateDir
@@ -203,11 +207,15 @@ export const daemon = Effect.gen(function* () {
   )
   const supervisorFiber = yield* Effect.forkChild(supervisor)
   const updaterFiber = yield* Effect.forkChild(updater)
+  const { 'daemon.onInterrupt': onInterrupt } = method('daemon.onInterrupt')(
+    function* () {
+      yield* Effect.logInfo(
+        'manager stopping; sing-box transient service and kill-switch intentionally left running',
+      )
+    },
+  )
   yield* Effect.onInterrupt(
     Effect.all([Fiber.join(supervisorFiber), Fiber.join(updaterFiber)]),
-    () =>
-      Effect.logInfo(
-        'manager stopping; sing-box transient service and kill-switch intentionally left running',
-      ),
+    onInterrupt,
   )
 })

@@ -1,3 +1,4 @@
+import { fn } from '@evadev/effect-helpers/Effect.ts'
 import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 
 import * as Config from 'effect/Config'
@@ -10,6 +11,8 @@ import type { ChildProcessSpawner, CommandLine } from 'effect/process'
 import { ChildProcess } from 'effect/process'
 import type * as Scope from 'effect/Scope'
 import * as Stream from 'effect/Stream'
+
+const method = fn`Process`
 
 // Tagged-template wrappers over the Effect ChildProcessSpawner, in the same
 // shape as Effect's own ChildProcess.make`` and the
@@ -34,7 +37,7 @@ export interface CaptureResult {
 const decodeChunks = (chunks: ReadonlyArray<Uint8Array>): string =>
   chunks.map(chunk => new TextDecoder().decode(chunk)).join('')
 
-const runCaptureCommand = Effect.fn(function* (
+const { runCaptureCommand } = method('runCaptureCommand')(function* (
   command: ChildProcess.StandardCommand,
 ): Effect.fn.Return<
   CaptureResult,
@@ -78,7 +81,7 @@ const inheritOptions = {
   stderr: 'inherit',
 } as const
 
-const runInheritCommand = Effect.fn(function* (
+const { runInheritCommand } = method('runInheritCommand')(function* (
   command: ChildProcess.StandardCommand,
 ) {
   const handle = yield* command
@@ -93,13 +96,13 @@ export const runInherit = (
     ChildProcess.make(inheritOptions)(templates, ...expressions),
   )
 
-const runInheritCheckedCommand = Effect.fn(function* (
-  command: ChildProcess.StandardCommand,
-) {
-  const code = yield* runInheritCommand(command)
-  if (code !== 0)
-    return yield* ProcessError.fromMessage`${[command.command, ...command.args].join(' ')} exited with ${code}`
-})
+const { runInheritCheckedCommand } = method('runInheritCheckedCommand')(
+  function* (command: ChildProcess.StandardCommand) {
+    const code = yield* runInheritCommand(command)
+    if (code !== 0)
+      return yield* ProcessError.fromMessage`${[command.command, ...command.args].join(' ')} exited with ${code}`
+  },
+)
 
 export const runInheritChecked = (
   templates: TemplateStringsArray,
@@ -111,7 +114,7 @@ export const runInheritChecked = (
 
 // PATH lookup (the manager always finds sing-box this way; how it got into
 // PATH — SagerNet APT — is the install helper's business, not the daemon's).
-export const findInPath = Effect.fn(function* (name: string) {
+export const { findInPath } = method('findInPath')(function* (name: string) {
   const fs = yield* FileSystem.FileSystem
   const pathEnv = yield* Config.option(Config.String('PATH'))
   const dirs = Option.getOrElse(pathEnv, () => '')

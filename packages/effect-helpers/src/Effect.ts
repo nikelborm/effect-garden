@@ -6,6 +6,7 @@
 import type * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as EFunction from 'effect/Function'
+import type { unassigned } from 'effect/Types'
 
 import type { Named } from './Context.ts'
 
@@ -87,3 +88,145 @@ export const replaceServiceWithNamed: {
   ): Effect.Effect<A, E, Exclude<R, I> | J> =>
     Effect.provideServiceEffect(self, named.service, named),
 )
+
+type EffectError<Eff> = [Eff] extends [never]
+  ? never
+  : [Eff] extends [Effect.Effect<any, infer E, any>]
+    ? E
+    : never
+
+type EffectContext<Eff> = [Eff] extends [never]
+  ? never
+  : [Eff] extends [Effect.Effect<any, any, infer R>]
+    ? R
+    : never
+
+type Method<Name extends string> = {
+  <Eff extends Effect.Effect<any, any, any>, AEff, Args extends Array<any>>(
+    body: (
+      this: unassigned,
+      ...args: Args
+    ) => Generator<Eff, AEff, never> | (Eff & Effect.Effect<AEff, any, any>),
+  ): Record<
+    Name,
+    (...args: Args) => Effect.Effect<AEff, EffectError<Eff>, EffectContext<Eff>>
+  >
+  <
+    Self,
+    Eff extends Effect.Effect<any, any, any>,
+    AEff,
+    Args extends Array<any>,
+  >(
+    body: (
+      this: Self,
+      ...args: Args
+    ) => Generator<Eff, AEff, never> | (Eff & Effect.Effect<AEff, any, any>),
+  ): Record<
+    Name,
+    (
+      this: Self,
+      ...args: Args
+    ) => Effect.Effect<AEff, EffectError<Eff>, EffectContext<Eff>>
+  >
+  <
+    Self,
+    Eff extends Effect.Effect<any, any, any>,
+    AEff,
+    Args extends Array<any>,
+  >(
+    options: { readonly self: Self },
+    body: (
+      this: Self,
+      ...args: Args
+    ) => Generator<Eff, AEff, never> | (Eff & Effect.Effect<AEff, any, any>),
+  ): Record<
+    Name,
+    (...args: Args) => Effect.Effect<AEff, EffectError<Eff>, EffectContext<Eff>>
+  >
+  <Eff extends Effect.Effect<any, any, any>, AEff, Args extends Array<any>, A>(
+    body: (
+      this: unassigned,
+      ...args: Args
+    ) => Generator<Eff, AEff, never> | (Eff & Effect.Effect<AEff, any, any>),
+    a: (
+      _: Effect.Effect<AEff, EffectError<Eff>, EffectContext<Eff>>,
+      ...args: Args
+    ) => A,
+  ): Record<Name, (...args: Args) => A>
+  <
+    Self,
+    Eff extends Effect.Effect<any, any, any>,
+    AEff,
+    Args extends Array<any>,
+    A,
+  >(
+    body: (
+      this: Self,
+      ...args: Args
+    ) => Generator<Eff, AEff, never> | (Eff & Effect.Effect<AEff, any, any>),
+    a: (
+      _: Effect.Effect<AEff, EffectError<Eff>, EffectContext<Eff>>,
+      ...args: Args
+    ) => A,
+  ): Record<Name, (this: Self, ...args: Args) => A>
+  <
+    Self,
+    Eff extends Effect.Effect<any, any, any>,
+    AEff,
+    Args extends Array<any>,
+    A,
+  >(
+    options: { readonly self: Self },
+    body: (
+      this: Self,
+      ...args: Args
+    ) => Generator<Eff, AEff, never> | (Eff & Effect.Effect<AEff, any, any>),
+    a: (
+      _: Effect.Effect<AEff, EffectError<Eff>, EffectContext<Eff>>,
+      ...args: Args
+    ) => A,
+  ): Record<Name, (...args: Args) => A>
+}
+
+/**
+ * Binds `Effect.fn` to one module: the tagged template fixes the span-name
+ * prefix (`Module.name`), and each built function is returned as
+ * `{ [name]: fn }`, so destructuring ties the variable name to the span
+ * name. Supports the no-transform and one-transform forms of
+ * `Effect.fn.Traced` (e.g. `Effect.scoped`, `Effect.catch(...)`), including
+ * the `this: Self` body form and the `{ self }` options form. The builder
+ * is a plain `function` forwarding its `this` and `arguments` to
+ * `Effect.fn`, so both reach the built function exactly as upstream
+ * forwards them to the body.
+ *
+ * **Example**
+ *
+ * ```ts
+ * import { fn } from "@evadev/effect-helpers/Effect.ts"
+ *
+ * const method = fn`Hash`
+ * const { sha256Hex } = method('sha256Hex')(function* (text: string) {
+ *   return yield* Effect.succeed(text.length)
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category tracing
+ * @since 4.0.0
+ */
+export const fn: {
+  <Module extends string>(
+    strings: TemplateStringsArray & ReadonlyArray<Module>,
+  ): <Name extends string>(name: Name & string) => Method<Name>
+} = (strings: TemplateStringsArray) => {
+  const moduleName = strings.join('')
+  return <Name extends string>(name: Name & string): Method<Name> => {
+    const builder = Effect.fn(`${moduleName}.${name}`) as (
+      ...args: ReadonlyArray<never>
+    ) => unknown
+    return function (this: unknown) {
+      // biome-ignore lint/complexity/noArguments: forward every builder argument (options/body/pipeables) untouched, with this, exactly as Effect.fn's own builders do
+      return { [name]: Reflect.apply(builder, this, arguments) }
+    } as unknown as Method<Name>
+  }
+}

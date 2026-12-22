@@ -1,3 +1,4 @@
+import { fn } from '@evadev/effect-helpers/Effect.ts'
 import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 import type { Identity } from '@evadev/effect-helpers/Identity.ts'
 
@@ -9,6 +10,8 @@ import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 import * as Path from 'effect/Path'
 import * as Schema from 'effect/Schema'
+
+const method = fn`Config`
 
 export class ConfigError extends TaggedMessageError<ConfigError>()(
   'ConfigError',
@@ -131,7 +134,9 @@ export const loadConfig = Effect.gen(function* () {
   )
 })
 
-export const saveConfig = Effect.fn(function* (config: UserConfig) {
+export const { saveConfig } = method('saveConfig')(function* (
+  config: UserConfig,
+) {
   const configFile = yield* ConfigFile
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path

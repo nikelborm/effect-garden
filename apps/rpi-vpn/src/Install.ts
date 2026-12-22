@@ -1,3 +1,4 @@
+import { fn } from '@evadev/effect-helpers/Effect.ts'
 import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 
 import * as Effect from 'effect/Effect'
@@ -6,6 +7,8 @@ import * as Option from 'effect/Option'
 
 import { ConfigFile, ProjectDir, StateDir } from './Config.ts'
 import { findInPath, runCaptureOrEcho, runInheritChecked } from './Process.ts'
+
+const method = fn`Install`
 
 export class InstallError extends TaggedMessageError<InstallError>()(
   'InstallError',
@@ -23,7 +26,7 @@ Enabled: yes
 Signed-By: /etc/apt/keyrings/sagernet.asc
 `
 
-export const installSingBox = Effect.gen(function* () {
+export const { installSingBox } = method('installSingBox')(function* () {
   const fs = yield* FileSystem.FileSystem
   yield* Effect.logInfo(
     'installing sing-box from the official SagerNet APT repository (sudo, interactive)',
@@ -46,7 +49,7 @@ export const installSingBox = Effect.gen(function* () {
     return yield* InstallError.fromMessage`sing-box still not in PATH after install`
   const version = yield* runCaptureOrEcho`${found.value} version`
   yield* Effect.logInfo(`sing-box installed: ${version.stdout.split('\n')[0]}`)
-}).pipe(Effect.scoped)
+}, Effect.scoped)
 
 const managerUnit = Effect.gen(function* () {
   const configFile = yield* ConfigFile
@@ -95,7 +98,7 @@ WantedBy=multi-user.target
 `
 })
 
-export const installSystemd = Effect.gen(function* () {
+export const { installSystemd } = method('installSystemd')(function* () {
   const configFile = yield* ConfigFile
   const stateDir = yield* StateDir
   const projectDir = yield* ProjectDir
@@ -151,4 +154,4 @@ export const installSystemd = Effect.gen(function* () {
         `then: sudo ${process.execPath} run ${projectDir}/src/main.ts update\n` +
         `then: sudo systemctl enable --now rpi-vpn`,
     )
-}).pipe(Effect.scoped)
+}, Effect.scoped)

@@ -1,3 +1,4 @@
+import { fn } from '@evadev/effect-helpers/Effect.ts'
 import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 
 import * as DateTime from 'effect/DateTime'
@@ -15,6 +16,8 @@ import { sha256Hex } from './Hash.ts'
 import { runCaptureOrEcho } from './Process.ts'
 import { renderSingBoxConfig, SingBoxConfig } from './SingBox.ts'
 import { parseSubscription, type SubscriptionOutbound } from './Subscription.ts'
+
+const method = fn`Update`
 
 export class UpdateError extends TaggedMessageError<UpdateError>()(
   'UpdateError',
@@ -58,7 +61,10 @@ export interface UpdateResult {
   readonly selected: string
 }
 
-const writeSecretFile = Effect.fn(function* (name: string, content: string) {
+const { writeSecretFile } = method('writeSecretFile')(function* (
+  name: string,
+  content: string,
+) {
   const stateDir = yield* StateDir
   const fs = yield* FileSystem.FileSystem
   yield* fs.makeDirectory(stateDir, { recursive: true })
@@ -87,7 +93,7 @@ const toUpdateError = (cause: HttpClientError.HttpClientError): UpdateError => {
 
 // TODO: check whether we need proxies at all? won't it succeed regardless of
 // kill-switch presence since it uses tun mode??
-const fetchOnce = Effect.fn(function* (
+const { fetchOnce } = method('fetchOnce')(function* (
   url: string,
   useProxy: boolean,
   mixedPort: number,
@@ -113,7 +119,7 @@ const fetchOnce = Effect.fn(function* (
 // (and must stay dropped), so updates go through sing-box's local mixed
 // inbound. Before the first `up` (no kill-switch yet) a direct fetch is the
 // bootstrap path.
-export const fetchSubscription = Effect.fn(function* (
+export const { fetchSubscription } = method('fetchSubscription')(function* (
   config: UserConfig,
   allowDirect: boolean,
 ) {
@@ -148,7 +154,7 @@ export const fetchSubscription = Effect.fn(function* (
       )
 })
 
-export const renderFromRaw = Effect.fn(function* (
+export const { renderFromRaw } = method('renderFromRaw')(function* (
   config: UserConfig,
   raw: string,
 ) {
@@ -200,7 +206,7 @@ export const renderFromRaw = Effect.fn(function* (
   } satisfies UpdateResult
 })
 
-export const updateSubscription = Effect.fn(function* (
+export const { updateSubscription } = method('updateSubscription')(function* (
   config: UserConfig,
   allowDirect: boolean,
 ) {

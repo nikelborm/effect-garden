@@ -1,3 +1,4 @@
+import { fn } from '@evadev/effect-helpers/Effect.ts'
 import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 
 import * as Effect from 'effect/Effect'
@@ -7,6 +8,8 @@ import type { UserConfig } from './Config.ts'
 import { StateDir } from './Config.ts'
 import { sha256Hex } from './Hash.ts'
 import { runCapture, runCaptureOrEcho } from './Process.ts'
+
+const method = fn`KillSwitch`
 
 export class KillSwitchError extends TaggedMessageError<KillSwitchError>()(
   'KillSwitchError',
@@ -87,14 +90,16 @@ export const renderKillSwitch = (
   return `${lines.join('\n')}\n`
 }
 
-export const singBoxUid = Effect.fn(function* (config: UserConfig) {
+export const { singBoxUid } = method('singBoxUid')(function* (
+  config: UserConfig,
+) {
   if (config.singBoxUser === '') return 0
   const result = yield* runCaptureOrEcho`id -u ${config.singBoxUser}`
   const uid = Number(result.stdout.trim())
   return result.code === 0 && Number.isInteger(uid) ? uid : undefined
 })
 
-export const applyKillSwitch = Effect.fn(function* (
+export const { applyKillSwitch } = method('applyKillSwitch')(function* (
   config: UserConfig,
   outbounds: ReadonlyArray<{ readonly server: string }>,
 ) {

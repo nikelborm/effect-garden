@@ -1,3 +1,4 @@
+import { fn } from '@evadev/effect-helpers/Effect.ts'
 import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 import type { Identity } from '@evadev/effect-helpers/Identity.ts'
 
@@ -11,6 +12,8 @@ import {
   SshOutbound,
   type SubscriptionOutbound,
 } from './Subscription.ts'
+
+const method = fn`SingBox`
 
 // Minimal upstream sing-box (1.14) config shapes we emit. Field spellings
 // here follow upstream, not Throne's fork (which targets a patched 1.11).
@@ -175,7 +178,7 @@ const toPrefix = (value: string): string =>
       ? `${value}/128`
       : `${value}/32`
 
-const urlRuleSetTag = Effect.fn(function* (url: string) {
+const { urlRuleSetTag } = method('urlRuleSetTag')(function* (url: string) {
   const file = url.split('/').pop() ?? 'ruleset.srs'
   const stem = file
     .replace(/\.(srs|json)$/i, '')
@@ -184,7 +187,7 @@ const urlRuleSetTag = Effect.fn(function* (url: string) {
   return `${stem}-${suffix}`
 })
 
-const resolveRuleSet = Effect.fn(function* (
+const { resolveRuleSet } = method('resolveRuleSet')(function* (
   entry: string,
   config: UserConfig,
   collected: Map<string, RemoteRuleSet>,
@@ -213,7 +216,9 @@ const resolveRuleSet = Effect.fn(function* (
   return entry
 })
 
-const remoteDnsServers = Effect.fn(function* (config: UserConfig) {
+const { remoteDnsServers } = method('remoteDnsServers')(function* (
+  config: UserConfig,
+) {
   const servers: Array<DnsServer> = []
   for (const [index, raw] of config.dnsRemoteUrls.entries()) {
     if (raw.startsWith('tls://'))
@@ -243,7 +248,7 @@ const remoteDnsServers = Effect.fn(function* (config: UserConfig) {
   return servers
 })
 
-const splitRule = Effect.fn(function* (
+const { splitRule } = method('splitRule')(function* (
   rule: RouteRuleConfig,
   config: UserConfig,
   collected: Map<string, RemoteRuleSet>,
@@ -279,7 +284,7 @@ export const RenderedConfig = Schema.Struct({
 
 export interface RenderedConfig extends Identity<typeof RenderedConfig.Type> {}
 
-export const renderSingBoxConfig = Effect.fn(function* (
+export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
   config: UserConfig,
   outbounds: ReadonlyArray<SubscriptionOutbound>,
   cacheFile: string,
