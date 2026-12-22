@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
 import * as Option from 'effect/Option'
 
-import type { Paths } from './Config.ts'
+import { ConfigFile, ProjectDir, StateDir } from './Config.ts'
 import { RpiVpnError } from './Errors.ts'
 import { findInPath, runCaptureOrEcho, runInheritChecked } from './Process.ts'
 
@@ -36,7 +36,10 @@ export const installSingBox = Effect.gen(function* () {
     'a+r',
     '/etc/apt/keyrings/sagernet.asc',
   ])
-  const sourcesTmp = '/tmp/rpi-vpn-sagernet.sources'
+  const sourcesTmp = yield* fs.makeTempFileScoped({
+    prefix: 'rpi-vpn-sagernet-',
+    suffix: '.sources',
+  })
   yield* fs.writeFileString(sourcesTmp, SAGERNET_SOURCES)
   yield* runInheritChecked('sudo', [
     'cp',
@@ -65,9 +68,13 @@ export const installSingBox = Effect.gen(function* () {
     })
   const version = yield* runCaptureOrEcho(found.value, ['version'])
   yield* Effect.logInfo(`sing-box installed: ${version.stdout.split('\n')[0]}`)
-})
+}).pipe(Effect.scoped)
 
-const managerUnit = (paths: Paths): string => `[Unit]
+const managerUnit = Effect.gen(function* () {
+  const configFile = yield* ConfigFile
+  const stateDir = yield* StateDir
+  const projectDir = yield* ProjectDir
+  return `[Unit]
 Description=rpi-vpn manager (subscription updates + sing-box supervision)
 After=network-online.target rpi-vpn-killswitch.service
 Wants=network-online.target
@@ -75,10 +82,10 @@ Requires=rpi-vpn-killswitch.service
 
 [Service]
 Type=simple
-Environment=RPI_VPN_CONFIG=${paths.configFile}
-Environment=RPI_VPN_STATE_DIR=${paths.stateDir}
-WorkingDirectory=${paths.projectDir}
-ExecStart=${process.execPath} run ${paths.projectDir}/src/main.ts daemon
+Environment=RPI_VPN_CONFIG=${configFile}
+Environment=RPI_VPN_STATE_DIR=${stateDir}
+WorkingDirectory=${projectDir}
+ExecStart=${process.execPath} run ${projectDir}/src/main.ts daemon
 Restart=on-failure
 RestartSec=5s
 KillMode=process
@@ -86,8 +93,13 @@ KillMode=process
 [Install]
 WantedBy=multi-user.target
 `
+})
 
-const killSwitchUnit = (paths: Paths): string => `[Unit]
+const killSwitchUnit = Effect.gen(function* () {
+  const configFile = yield* ConfigFile
+  const stateDir = yield* StateDir
+  const projectDir = yield* ProjectDir
+  return `[Unit]
 Description=rpi-vpn fail-closed kill-switch (boot application)
 Before=network-pre.target
 Wants=network-pre.target
@@ -95,16 +107,20 @@ Wants=network-pre.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-Environment=RPI_VPN_CONFIG=${paths.configFile}
-Environment=RPI_VPN_STATE_DIR=${paths.stateDir}
-WorkingDirectory=${paths.projectDir}
-ExecStart=${process.execPath} run ${paths.projectDir}/src/main.ts killswitch apply-boot
+Environment=RPI_VPN_CONFIG=${configFile}
+Environment=RPI_VPN_STATE_DIR=${stateDir}
+WorkingDirectory=${projectDir}
+ExecStart=${process.execPath} run ${projectDir}/src/main.ts killswitch apply-boot
 
 [Install]
 WantedBy=multi-user.target
 `
+})
 
-export const installSystemd = Effect.fn(function* (paths: Paths) {
+export const installSystemd = Effect.gen(function* () {
+  const configFile = yield* ConfigFile
+  const stateDir = yield* StateDir
+  const projectDir = yield* ProjectDir
   const fs = yield* FileSystem.FileSystem
   const singBox = yield* findInPath('sing-box')
   if (Option.isNone(singBox))
@@ -113,39 +129,36 @@ export const installSystemd = Effect.fn(function* (paths: Paths) {
         'sing-box not in PATH yet — run `rpi-vpn install sing-box` first',
     })
   yield* Effect.logInfo('installing systemd units (sudo, interactive)')
-  yield* runInheritChecked('sudo', [
-    'mkdir',
-    '-p',
-    '/etc/rpi-vpn',
-    paths.stateDir,
-  ])
-  if (paths.configFile === '/etc/rpi-vpn/config.json') {
-    if (!(yield* fs.exists(paths.configFile))) {
+  yield* runInheritChecked('sudo', ['mkdir', '-p', '/etc/rpi-vpn', stateDir])
+  if (configFile === '/etc/rpi-vpn/config.json') {
+    if (!(yield* fs.exists(configFile))) {
       const example = yield* fs.readFileString(
-        `${paths.projectDir}/config.example.json`,
+        `${projectDir}/config.example.json`,
       )
-      yield* fs.writeFileString('/tmp/rpi-vpn-config.json', example)
-      yield* runInheritChecked('sudo', [
-        'cp',
-        '/tmp/rpi-vpn-config.json',
-        paths.configFile,
-      ])
+      const configTmp = yield* fs.makeTempFileScoped({
+        prefix: 'rpi-vpn-config-',
+        suffix: '.json',
+      })
+      yield* fs.writeFileString(configTmp, example)
+      yield* runInheritChecked('sudo', ['cp', configTmp, configFile])
       yield* Effect.logInfo(
-        `installed default config to ${paths.configFile} — review it before first start`,
+        `installed default config to ${configFile} — review it before first start`,
       )
-    } else yield* Effect.logInfo(`keeping existing config ${paths.configFile}`)
+    } else yield* Effect.logInfo(`keeping existing config ${configFile}`)
   }
   const uid = yield* runCaptureOrEcho('id', ['-u', 'sing-box'])
   if (uid.code === 0)
-    yield* runInheritChecked('sudo', [
-      'chown',
-      'sing-box:sing-box',
-      paths.stateDir,
-    ])
-  const managerTmp = '/tmp/rpi-vpn.service'
-  const killSwitchTmp = '/tmp/rpi-vpn-killswitch.service'
-  yield* fs.writeFileString(managerTmp, managerUnit(paths))
-  yield* fs.writeFileString(killSwitchTmp, killSwitchUnit(paths))
+    yield* runInheritChecked('sudo', ['chown', 'sing-box:sing-box', stateDir])
+  const managerTmp = yield* fs.makeTempFileScoped({
+    prefix: 'rpi-vpn-manager-',
+    suffix: '.service',
+  })
+  const killSwitchTmp = yield* fs.makeTempFileScoped({
+    prefix: 'rpi-vpn-killswitch-',
+    suffix: '.service',
+  })
+  yield* fs.writeFileString(managerTmp, yield* managerUnit)
+  yield* fs.writeFileString(killSwitchTmp, yield* killSwitchUnit)
   yield* runInheritChecked('sudo', [
     'cp',
     managerTmp,
@@ -162,7 +175,7 @@ export const installSystemd = Effect.fn(function* (paths: Paths) {
     'enable',
     'rpi-vpn-killswitch.service',
   ])
-  const urlFile = `${paths.stateDir}/subscription.url`
+  const urlFile = `${stateDir}/subscription.url`
   if (yield* fs.exists(urlFile))
     yield* Effect.logInfo(
       'units installed and kill-switch enabled. Start the manager with: sudo systemctl enable --now rpi-vpn',
@@ -172,7 +185,7 @@ export const installSystemd = Effect.fn(function* (paths: Paths) {
       `units installed, but no subscription URL yet. Create it (never commit it):\n` +
         `  printf '%s' 'YOUR_SUBSCRIPTION_URL' | sudo tee ${urlFile} >/dev/null\n` +
         `  sudo chmod 600 ${urlFile}\n` +
-        `then: sudo ${process.execPath} run ${paths.projectDir}/src/main.ts update\n` +
+        `then: sudo ${process.execPath} run ${projectDir}/src/main.ts update\n` +
         `then: sudo systemctl enable --now rpi-vpn`,
     )
-})
+}).pipe(Effect.scoped)
