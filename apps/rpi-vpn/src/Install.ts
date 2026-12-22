@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import type { Paths } from "./Config.ts";
+import { RpiVpnError } from "./Errors.ts";
 import { findInPath, runCaptureOrEcho, runInheritChecked } from "./Process.ts";
 
 // Install helpers: these only *navigate* the one-time system setup (apt repo,
@@ -16,8 +17,7 @@ Enabled: yes
 Signed-By: /etc/apt/keyrings/sagernet.asc
 `;
 
-export const installSingBox = () =>
-	Effect.gen(function* () {
+export const installSingBox = Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		yield* Effect.logInfo(
 			"installing sing-box from the official SagerNet APT repository (sudo, interactive)",
@@ -59,9 +59,9 @@ export const installSingBox = () =>
 		]);
 		const found = yield* findInPath("sing-box");
 		if (Option.isNone(found))
-			return yield* Effect.fail(
-				new Error("sing-box still not in PATH after install"),
-			);
+			return yield* new RpiVpnError({
+				message: "sing-box still not in PATH after install",
+			});
 		const version = yield* runCaptureOrEcho(found.value, ["version"]);
 		yield* Effect.logInfo(
 			`sing-box installed: ${version.stdout.split("\n")[0]}`,
@@ -110,11 +110,10 @@ export const installSystemd = (paths: Paths) =>
 		const fs = yield* FileSystem.FileSystem;
 		const singBox = yield* findInPath("sing-box");
 		if (Option.isNone(singBox))
-			return yield* Effect.fail(
-				new Error(
+			return yield* new RpiVpnError({
+				message:
 					"sing-box not in PATH yet — run `rpi-vpn install sing-box` first",
-				),
-			);
+			});
 		yield* Effect.logInfo("installing systemd units (sudo, interactive)");
 		yield* runInheritChecked("sudo", [
 			"mkdir",

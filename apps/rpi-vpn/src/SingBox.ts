@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { RouteRuleConfig, UserConfig } from "./Config.ts";
 import type {
 	Hysteria2Outbound,
@@ -134,7 +133,10 @@ const urlRuleSetTag = (url: string): string => {
 	const stem = file
 		.replace(/\.(srs|json)$/i, "")
 		.replace(/[^a-zA-Z0-9_-]+/g, "-");
-	const suffix = createHash("sha256").update(url).digest("hex").slice(0, 8);
+	const suffix = new Bun.CryptoHasher("sha256")
+		.update(url)
+		.digest("hex")
+		.slice(0, 8);
 	return `${stem}-${suffix}`;
 };
 
@@ -155,7 +157,7 @@ const resolveRuleSet = (
 		return tag;
 	}
 	const url = config.ruleSetUrls[entry];
-	if (!url)
+	if (url === undefined)
 		throw new Error(
 			`unknown built-in rule-set "${entry}" (add it to ruleSetUrls)`,
 		);
@@ -185,7 +187,7 @@ const remoteDnsServers = (config: UserConfig): Array<DnsServer> =>
 						type: "https",
 						tag: `dns-remote-${index}`,
 						server: url.hostname,
-						server_port: url.port ? Number(url.port) : 443,
+						server_port: url.port !== "" ? Number(url.port) : 443,
 						path: url.pathname,
 						detour: "proxy",
 						domain_resolver: "dns-local",

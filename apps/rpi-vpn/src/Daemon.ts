@@ -32,7 +32,7 @@ export const isEnabled = (paths: Paths) =>
 		const fs = yield* FileSystem.FileSystem;
 		const text = yield* fs
 			.readFileString(stateFile(paths, "enabled"))
-			.pipe(Effect.catch(() => Effect.succeed("1")));
+			.pipe(Effect.orElseSucceed(() => "1"));
 		return text.trim() !== "0";
 	});
 
@@ -56,7 +56,7 @@ const readHash = (paths: Paths, name: string) =>
 		const fs = yield* FileSystem.FileSystem;
 		return (yield* fs
 			.readFileString(stateFile(paths, name))
-			.pipe(Effect.catch(() => Effect.succeed("")))).trim();
+			.pipe(Effect.orElseSucceed(() => ""))).trim();
 	});
 
 export const stopSingBox = (paths: Paths) =>

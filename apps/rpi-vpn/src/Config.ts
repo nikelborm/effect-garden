@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import { RpiVpnError, toRpiVpnError } from "./Errors.ts";
 
 // User-facing configuration. One route rule here is intentionally *not* a
 // sing-box rule: a rule may carry several matcher lists (domain suffixes AND
@@ -22,7 +23,7 @@ export const RouteRuleConfig = Schema.Struct({
 	processPath: Schema.Array(Schema.String),
 });
 
-export type RouteRuleConfig = Schema.Schema.Type<typeof RouteRuleConfig>;
+export type RouteRuleConfig = typeof RouteRuleConfig.Type;
 
 export const UserConfig = Schema.Struct({
 	selectedProfile: Schema.String,
@@ -33,8 +34,8 @@ export const UserConfig = Schema.Struct({
 	updateCron: Schema.String,
 	tunInterface: Schema.String,
 	tunAddress: Schema.Array(Schema.String),
-	tunMtu: Schema.Number,
-	mixedPort: Schema.Number,
+	tunMtu: Schema.Finite,
+	mixedPort: Schema.Finite,
 	// dns:// URLs understood by the renderer: "tls://8.8.8.8", "https://8.8.8.8/dns-query".
 	dnsRemoteUrls: Schema.Array(Schema.String),
 	dnsDisableCache: Schema.Boolean,
@@ -50,7 +51,7 @@ export const UserConfig = Schema.Struct({
 	rules: Schema.Array(RouteRuleConfig),
 });
 
-export type UserConfig = Schema.Schema.Type<typeof UserConfig>;
+export type UserConfig = typeof UserConfig.Type;
 
 export interface Paths {
 	readonly configFile: string;
@@ -58,7 +59,10 @@ export interface Paths {
 	readonly projectDir: string;
 }
 
-const homeDir = (): string => process.env.HOME ?? "/root";
+// Path resolution below reads the environment synchronously at startup
+// (before the runtime exists); Config would force it Effectful for no gain.
+// @effect-diagnostics-next-line processEnv:off
+const homeDir = (): string => process.env["HOME"] ?? "/root";
 
 export const projectDir = (): string => `${import.meta.dir}/..`;
 
@@ -69,13 +73,15 @@ export const resolvePaths = (overrides: {
 	const isRoot = process.getuid?.() === 0;
 	const configFile =
 		overrides.config ??
-		process.env.RPI_VPN_CONFIG ??
+		// @effect-diagnostics-next-line processEnv:off
+		process.env["RPI_VPN_CONFIG"] ??
 		(isRoot
 			? "/etc/rpi-vpn/config.json"
 			: `${homeDir()}/.config/rpi-vpn/config.json`);
 	const stateDir =
 		overrides.stateDir ??
-		process.env.RPI_VPN_STATE_DIR ??
+		// @effect-diagnostics-next-line processEnv:off
+		process.env["RPI_VPN_STATE_DIR"] ??
 		(isRoot ? "/var/lib/rpi-vpn" : `${homeDir()}/.local/state/rpi-vpn`);
 	return { configFile, stateDir, projectDir: projectDir() };
 };
@@ -84,19 +90,15 @@ export const loadConfig = (paths: Paths) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const text = yield* fs.readFileString(paths.configFile);
-		const json: unknown = yield* Effect.try({
-			try: () => JSON.parse(text),
-			catch: (cause) =>
-				new Error(
-					`config ${paths.configFile} is not valid JSON: ${String(cause)}`,
-				),
-		});
-		return yield* Schema.decodeUnknownEffect(UserConfig)(json).pipe(
+		return yield* Schema.decodeEffect(
+			Schema.fromJsonString(UserConfig),
+		)(text).pipe(
 			Effect.mapError(
 				(cause) =>
-					new Error(
-						`config ${paths.configFile} does not match the schema: ${cause.message}`,
-					),
+					new RpiVpnError({
+						message: `config ${paths.configFile} is not valid JSON or does not match the schema: ${cause.message}`,
+						cause,
+					}),
 			),
 		);
 	});
@@ -109,7 +111,10 @@ export const saveConfig = (paths: Paths, config: UserConfig) =>
 			recursive: true,
 		});
 		const tmp = `${paths.configFile}.tmp`;
-		yield* fs.writeFileString(tmp, `${JSON.stringify(config, null, 2)}\n`);
+		const encoded = yield* Schema.encodeEffect(
+			Schema.fromJsonString(UserConfig, { space: 2 }),
+		)(config).pipe(Effect.mapError((cause) => toRpiVpnError(cause)));
+		yield* fs.writeFileString(tmp, `${encoded}\n`);
 		yield* fs.rename(tmp, paths.configFile);
 	});
 

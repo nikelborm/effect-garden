@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
 import type { Scope } from "effect";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -8,6 +8,7 @@ import type { PlatformError } from "effect/PlatformError";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import * as Stream from "effect/Stream";
+import { RpiVpnError } from "./Errors.ts";
 
 // Small wrappers over the Effect ChildProcessSpawner. Short commands are run
 // capturing output; install helpers run with inherited stdio so sudo/apt
@@ -76,9 +77,9 @@ export const runInheritChecked = (
 	Effect.gen(function* () {
 		const code = yield* runInherit(command, args);
 		if (code !== 0)
-			return yield* Effect.fail(
-				new Error(`${command} ${args.join(" ")} exited with ${code}`),
-			);
+			return yield* new RpiVpnError({
+				message: `${command} ${args.join(" ")} exited with ${code}`,
+			});
 	});
 
 // PATH lookup (the manager always finds sing-box this way; how it got into
@@ -86,7 +87,8 @@ export const runInheritChecked = (
 export const findInPath = (name: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
-		const dirs = (process.env.PATH ?? "")
+		const pathEnv = yield* Config.String("PATH").pipe(Config.option);
+		const dirs = Option.getOrElse(pathEnv, () => "")
 			.split(":")
 			.filter((dir) => dir !== "");
 		for (const dir of dirs) {
@@ -97,4 +99,4 @@ export const findInPath = (name: string) =>
 	});
 
 export const sha256 = (text: string): string =>
-	createHash("sha256").update(text).digest("hex");
+	new Bun.CryptoHasher("sha256").update(text).digest("hex");

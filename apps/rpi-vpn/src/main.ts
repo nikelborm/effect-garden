@@ -18,6 +18,7 @@ import {
 	setEnabled,
 	stopSingBox,
 } from "./Daemon.ts";
+import { RpiVpnError } from "./Errors.ts";
 import { installSingBox, installSystemd } from "./Install.ts";
 import {
 	applyKillSwitch,
@@ -58,9 +59,7 @@ const pathsOf = (flags: {
 	});
 
 const daemonCommand = Command.make("daemon", {}, () =>
-	Effect.gen(function* () {
-		yield* daemon(resolvePaths({}));
-	}),
+	daemon(resolvePaths({})),
 ).pipe(
 	Command.withDescription(
 		"Run the manager daemon (systemd entrypoint; supervises sing-box, daily cron updates)",
@@ -107,22 +106,18 @@ const checkCommand = Command.make("check", pathFlags(), (flags) =>
 		const paths = pathsOf(flags);
 		const singBox = yield* findInPath("sing-box");
 		if (Option.isNone(singBox))
-			return yield* Effect.fail(
-				new Error(
-					"sing-box not found in PATH — run `rpi-vpn install sing-box`",
-				),
-			);
+			return yield* new RpiVpnError({
+				message: "sing-box not found in PATH — run `rpi-vpn install sing-box`",
+			});
 		const result = yield* runCaptureOrEcho(singBox.value, [
 			"check",
 			"-c",
 			stateFile(paths, "sing-box.json"),
 		]);
 		if (result.code !== 0)
-			return yield* Effect.fail(
-				new Error(
-					`sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`,
-				),
-			);
+			return yield* new RpiVpnError({
+				message: `sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`,
+			});
 		yield* Console.log(`sing-box check ok (${singBox.value})`);
 	}),
 ).pipe(
@@ -137,10 +132,10 @@ const statusCommand = Command.make("status", pathFlags(), (flags) =>
 		const fs = yield* FileSystem.FileSystem;
 		const print = (line: string) => Console.log(line);
 		const config = yield* loadConfig(paths).pipe(
-			Effect.catch(() => Effect.succeed(undefined)),
+			Effect.orElseSucceed(() => undefined),
 		);
 		yield* print(
-			`config: ${paths.configFile} ${config ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : "(missing/invalid)"}`,
+			`config: ${paths.configFile} ${config !== undefined ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : "(missing/invalid)"}`,
 		);
 		yield* print(`state: ${paths.stateDir}`);
 		const singBox = yield* findInPath("sing-box");
@@ -158,7 +153,7 @@ const statusCommand = Command.make("status", pathFlags(), (flags) =>
 		yield* print(
 			`sing-box unit (${SING_BOX_UNIT}): ${unit.stdout.trim() || "unknown"}`,
 		);
-		if (config)
+		if (config !== undefined)
 			yield* print(
 				`tun iface ${config.tunInterface}: ${yield* fs.exists(`/sys/class/net/${config.tunInterface}`).pipe(Effect.map((exists) => (exists ? "present" : "absent")))}`,
 			);
@@ -167,11 +162,11 @@ const statusCommand = Command.make("status", pathFlags(), (flags) =>
 		);
 		const enabled = yield* fs
 			.readFileString(stateFile(paths, "enabled"))
-			.pipe(Effect.catch(() => Effect.succeed("1")));
+			.pipe(Effect.orElseSucceed(() => "1"));
 		yield* print(`desired enabled: ${enabled.trim() !== "0"}`);
 		const last = yield* fs
 			.readFileString(stateFile(paths, "last-update.json"))
-			.pipe(Effect.catch(() => Effect.succeed("")));
+			.pipe(Effect.orElseSucceed(() => ""));
 		if (last.trim() !== "") yield* print(`last update: ${last.trim()}`);
 	}),
 ).pipe(
@@ -196,11 +191,9 @@ const selectCommand = Command.make(
 				(outbound) => outbound.tag,
 			);
 			if (!names.includes(flags.profile))
-				return yield* Effect.fail(
-					new Error(
-						`profile "${flags.profile}" not in cached subscription (available: ${names.join(", ")})`,
-					),
-				);
+				return yield* new RpiVpnError({
+					message: `profile "${flags.profile}" not in cached subscription (available: ${names.join(", ")})`,
+				});
 			const updated = { ...config, selectedProfile: flags.profile };
 			yield* saveConfig(paths, updated);
 			yield* renderFromRaw(paths, updated, yield* readCachedRaw(paths));
@@ -286,7 +279,7 @@ const killSwitchCommand = Command.make("killswitch").pipe(
 );
 
 const installSingBoxCommand = Command.make("sing-box", {}, () =>
-	installSingBox(),
+	installSingBox,
 ).pipe(
 	Command.withDescription(
 		"Install sing-box + nftables from the official SagerNet APT repository (sudo, interactive)",
@@ -326,12 +319,13 @@ const root = Command.make("rpi-vpn").pipe(
 	]),
 );
 
+/** @effect-diagnostics strictEffectProvide:off */
 const program = Command.runWith(root, { version: "0.1.0" })(
 	process.argv.slice(2),
 ).pipe(Effect.provide(BunServices.layer));
 
 Effect.runPromise(program).catch((cause: unknown) => {
 	const message = cause instanceof Error ? cause.message : String(cause);
-	console.error(`rpi-vpn: ${message}`);
+	Effect.runSync(Console.error(`rpi-vpn: ${message}`));
 	process.exit(1);
 });

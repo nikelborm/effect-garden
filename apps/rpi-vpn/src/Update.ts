@@ -1,7 +1,10 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
 import type { Paths, UserConfig } from "./Config.ts";
 import { stateFile } from "./Config.ts";
+import { RpiVpnError, toRpiVpnError } from "./Errors.ts";
 import { runCaptureOrEcho, sha256 } from "./Process.ts";
 import { renderSingBoxConfig } from "./SingBox.ts";
 import {
@@ -36,18 +39,24 @@ const fetchOnce = (
 	userAgent: string,
 ) =>
 	Effect.tryPromise({
-		try: async () => {
+		try: (): Promise<string> => {
 			const init: RequestInit & { readonly proxy?: string } = {
 				headers: { "User-Agent": userAgent },
 				...(useProxy ? { proxy: `http://127.0.0.1:${mixedPort}` } : {}),
 			};
-			const response = await fetch(url, init);
-			if (!response.ok)
-				throw new Error(`subscription fetch HTTP ${response.status}`);
-			return await response.text();
+			// Raw fetch stays: Bun's per-request `proxy` option (through the
+			// local mixed inbound while the kill-switch is up) has no
+			// per-request equivalent in HttpClient's layer-wide options.
+			// @effect-diagnostics-next-line globalFetchInEffect:off
+			return fetch(url, init).then((response) => {
+				if (!response.ok)
+					throw new RpiVpnError({
+						message: `subscription fetch HTTP ${response.status}`,
+					});
+				return response.text();
+			});
 		},
-		catch: (cause) =>
-			cause instanceof Error ? cause : new Error(String(cause)),
+		catch: (cause) => toRpiVpnError(cause),
 	});
 
 // When the kill-switch is active, fetching direct would be dropped anyway
@@ -62,21 +71,19 @@ export const fetchSubscription = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const urlFile = stateFile(paths, "subscription.url");
-		const url = (yield* fs
-			.readFileString(urlFile)
-			.pipe(
-				Effect.catch(() =>
-					Effect.fail(
-						new Error(
-							`no subscription URL at ${urlFile} (create it with: printf '%s' 'URL' | sudo tee ${urlFile} >/dev/null && sudo chmod 600 ${urlFile})`,
-						),
-					),
-				),
-			)).trim();
+		const url = (yield* fs.readFileString(urlFile).pipe(
+			Effect.mapError(
+				(cause) =>
+					new RpiVpnError({
+						message: `no subscription URL at ${urlFile} (create it with: printf '%s' 'URL' | sudo tee ${urlFile} >/dev/null && sudo chmod 600 ${urlFile})`,
+						cause,
+					}),
+			),
+		)).trim();
 		if (url === "")
-			return yield* Effect.fail(
-				new Error(`subscription URL file ${urlFile} is empty`),
-			);
+			return yield* new RpiVpnError({
+				message: `subscription URL file ${urlFile} is empty`,
+			});
 		const viaProxy = yield* fs.exists(stateFile(paths, "killswitch.active"));
 		const raw = yield* fetchOnce(
 			url,
@@ -87,9 +94,9 @@ export const fetchSubscription = (
 			Effect.catch((cause) =>
 				viaProxy || !allowDirect
 					? Effect.fail(
-							new Error(
-								`subscription fetch failed (through local proxy): ${cause.message}`,
-							),
+							new RpiVpnError({
+								message: `subscription fetch failed (through local proxy): ${cause.message}`,
+							}),
 						)
 					: Effect.logWarning(
 							`proxy fetch failed (${cause.message}), retrying direct`,
@@ -113,38 +120,39 @@ export const renderFromRaw = (paths: Paths, config: UserConfig, raw: string) =>
 		const fs = yield* FileSystem.FileSystem;
 		const outbounds: Array<SubscriptionOutbound> = yield* Effect.try({
 			try: () => parseSubscription(raw),
-			catch: (cause) =>
-				cause instanceof Error ? cause : new Error(String(cause)),
+			catch: (cause) => toRpiVpnError(cause),
 		});
 		const rendered = yield* Effect.try({
 			try: () =>
 				renderSingBoxConfig(config, outbounds, stateFile(paths, "cache.db")),
-			catch: (cause) =>
-				cause instanceof Error ? cause : new Error(String(cause)),
+			catch: (cause) => toRpiVpnError(cause),
 		});
-		const text = `${JSON.stringify(rendered.config, null, 2)}\n`;
+		const encodedConfig = yield* Schema.encodeEffect(
+			Schema.fromJsonString(Schema.Unknown, { space: 2 }),
+		)(rendered.config).pipe(Effect.mapError((cause) => toRpiVpnError(cause)));
+		const text = `${encodedConfig}\n`;
 		const hash = sha256(text);
 		const hashFile = stateFile(paths, "desired.hash");
 		const previous = yield* fs
 			.readFileString(hashFile)
-			.pipe(Effect.catch(() => Effect.succeed("")));
+			.pipe(Effect.orElseSucceed(() => ""));
 		const changed = previous.trim() !== hash;
 		if (changed) {
 			yield* writeSecretFile(paths, "sing-box.json", text);
 			yield* fs.writeFileString(hashFile, `${hash}\n`);
 		}
+		const now = yield* DateTime.now;
+		const encodedLastUpdate = yield* Schema.encodeEffect(
+			Schema.fromJsonString(Schema.Unknown, { space: 2 }),
+		)({
+			at: DateTime.formatIso(now),
+			hash,
+			selected: config.selectedProfile,
+			profiles: rendered.profileNames,
+		}).pipe(Effect.mapError((cause) => toRpiVpnError(cause)));
 		yield* fs.writeFileString(
 			stateFile(paths, "last-update.json"),
-			`${JSON.stringify(
-				{
-					at: new Date().toISOString(),
-					hash,
-					selected: config.selectedProfile,
-					profiles: rendered.profileNames,
-				},
-				null,
-				2,
-			)}\n`,
+			`${encodedLastUpdate}\n`,
 		);
 		return {
 			changed,
@@ -175,29 +183,33 @@ export const readCachedRaw = (paths: Paths) =>
 		return yield* fs
 			.readFileString(stateFile(paths, "subscription.txt"))
 			.pipe(
-				Effect.catch(() =>
-					Effect.fail(
-						new Error(
-							`no cached subscription at ${stateFile(paths, "subscription.txt")} — run \`update\` first`,
-						),
-					),
+				Effect.mapError(
+					(cause) =>
+						new RpiVpnError({
+							message: `no cached subscription at ${stateFile(paths, "subscription.txt")} — run \`update\` first`,
+							cause,
+						}),
 				),
 			);
 	});
+
+const DesiredOutboundsFile = Schema.Struct({
+	outbounds: Schema.Struct({
+		server: Schema.optionalKey(Schema.String),
+	}).pipe(Schema.Array, Schema.optionalKey),
+});
 
 export const desiredOutbounds = (paths: Paths) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const file = stateFile(paths, "sing-box.json");
 		const text = yield* fs.readFileString(file);
-		const parsed = JSON.parse(text) as {
-			outbounds?: Array<{ server?: unknown }>;
-		};
+		const parsed = yield* Schema.decodeEffect(
+			Schema.fromJsonString(DesiredOutboundsFile),
+		)(text);
 		const servers = (parsed.outbounds ?? []).flatMap((outbound) =>
-			typeof outbound.server === "string" ? [outbound.server] : [],
+			outbound.server !== undefined ? [outbound.server] : [],
 		);
-		// Rebuild minimal outbound views for kill-switch endpoint extraction.
-		return servers.map(
-			(server) => ({ server }) as unknown as SubscriptionOutbound,
-		);
-	}).pipe(Effect.catch(() => Effect.succeed<Array<SubscriptionOutbound>>([])));
+		// Minimal outbound views, enough for kill-switch endpoint extraction.
+		return servers.map((server) => ({ server }));
+	}).pipe(Effect.orElseSucceed((): Array<{ readonly server: string }> => []));

@@ -17,9 +17,10 @@ import * as Schema from "effect/Schema";
 const TlsOptions = Schema.Struct({
 	enabled: Schema.Boolean,
 	server_name: Schema.optionalKey(Schema.String),
-	alpn: Schema.optionalKey(Schema.Array(Schema.String)),
-	certificate_public_key_sha256: Schema.optionalKey(
-		Schema.Array(Schema.String),
+	alpn: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+	certificate_public_key_sha256: Schema.String.pipe(
+		Schema.Array,
+		Schema.optionalKey,
 	),
 	insecure: Schema.optionalKey(Schema.Boolean),
 });
@@ -33,25 +34,25 @@ export const Hysteria2Outbound = Schema.Struct({
 	type: Schema.Literal("hysteria2"),
 	tag: Schema.String,
 	server: Schema.String,
-	server_port: Schema.Number,
+	server_port: Schema.Finite,
 	password: Schema.String,
 	tls: TlsOptions,
 	obfs: Schema.optionalKey(ObfsOptions),
 });
 
-export type Hysteria2Outbound = Schema.Schema.Type<typeof Hysteria2Outbound>;
+export type Hysteria2Outbound = typeof Hysteria2Outbound.Type;
 
 export const SshOutbound = Schema.Struct({
 	type: Schema.Literal("ssh"),
 	tag: Schema.String,
 	server: Schema.String,
-	server_port: Schema.Number,
+	server_port: Schema.Finite,
 	user: Schema.String,
 	private_key: Schema.String,
 	host_key: Schema.Array(Schema.String),
 });
 
-export type SshOutbound = Schema.Schema.Type<typeof SshOutbound>;
+export type SshOutbound = typeof SshOutbound.Type;
 
 export const SubscriptionOutbound = Schema.Union([
 	Hysteria2Outbound,
@@ -76,22 +77,23 @@ const parseHysteria2 = (url: URL, name: string): Hysteria2Outbound => {
 	const publicKeyPin = q.get("tls_certificate_public_key_sha256");
 	const insecure = q.get("insecure");
 	const obfs = q.get("obfs");
+	const alpn = q.get("alpn");
 	return {
 		type: "hysteria2",
 		tag: name,
 		server: url.hostname,
-		server_port: url.port ? Number(url.port) : 443,
+		server_port: url.port !== "" ? Number(url.port) : 443,
 		password: decodeURIComponent(url.username),
 		tls: {
 			enabled: true,
 			server_name: q.get("sni") ?? q.get("vcn") ?? url.hostname,
-			alpn: q.get("alpn") ? [q.get("alpn") as string] : ["h3"],
-			...(publicKeyPin
+			alpn: alpn !== null && alpn !== "" ? [alpn] : ["h3"],
+			...(publicKeyPin !== null && publicKeyPin !== ""
 				? { certificate_public_key_sha256: [publicKeyPin] }
 				: {}),
 			...(insecure === "1" || insecure === "true" ? { insecure: true } : {}),
 		},
-		...(obfs
+		...(obfs !== null && obfs !== ""
 			? { obfs: { type: obfs, password: q.get("obfs-password") ?? "" } }
 			: {}),
 	};
@@ -100,21 +102,25 @@ const parseHysteria2 = (url: URL, name: string): Hysteria2Outbound => {
 const parseSsh = (url: URL, name: string): SshOutbound => {
 	const q = url.searchParams;
 	const hostKeyRaw = q.get("host_key");
-	const hostKey = hostKeyRaw ? maybeBase64Decode(hostKeyRaw).trim() : "";
+	const hostKey =
+		hostKeyRaw !== null && hostKeyRaw !== ""
+			? maybeBase64Decode(hostKeyRaw).trim()
+			: "";
 	return {
 		type: "ssh",
 		tag: name,
 		server: url.hostname,
-		server_port: url.port ? Number(url.port) : 22,
+		server_port: url.port !== "" ? Number(url.port) : 22,
 		user: q.get("user") ?? decodeURIComponent(url.username),
 		private_key: maybeBase64Decode(q.get("private_key") ?? ""),
-		host_key: hostKey ? [hostKey] : [],
+		host_key: hostKey !== "" ? [hostKey] : [],
 	};
 };
 
 const parseLink = (line: string): SubscriptionOutbound => {
 	const url = new URL(line);
-	const name = url.hash ? decodeURIComponent(url.hash.slice(1)) : url.hostname;
+	const name =
+		url.hash !== "" ? decodeURIComponent(url.hash.slice(1)) : url.hostname;
 	if (url.protocol === "hysteria2:" || url.protocol === "hy2:")
 		return parseHysteria2(url, name);
 	if (url.protocol === "ssh:") return parseSsh(url, name);
@@ -150,7 +156,7 @@ export const parseSubscription = (raw: string): Array<SubscriptionOutbound> => {
 		throw new Error("subscription contained no profiles");
 	// Validate our own output against the outbound schemas.
 	outbounds.forEach((outbound) =>
-		Schema.decodeUnknownSync(SubscriptionOutbound)(outbound),
+		Schema.decodeSync(SubscriptionOutbound)(outbound),
 	);
 	return outbounds;
 };

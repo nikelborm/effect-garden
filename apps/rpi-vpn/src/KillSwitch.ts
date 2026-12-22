@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type { Paths, UserConfig } from "./Config.ts";
 import { stateFile } from "./Config.ts";
+import { RpiVpnError } from "./Errors.ts";
 import { runCapture, runCaptureOrEcho, sha256 } from "./Process.ts";
-import type { SubscriptionOutbound } from "./Subscription.ts";
 
 // Independent nftables fail-closed table. It intentionally does not depend
 // on sing-box config semantics: it lives in the kernel, so it stays in
@@ -30,7 +30,7 @@ const setLiteral = (values: ReadonlyArray<string>): string =>
 
 export const renderKillSwitch = (
 	config: UserConfig,
-	outbounds: ReadonlyArray<SubscriptionOutbound>,
+	outbounds: ReadonlyArray<{ readonly server: string }>,
 	singBoxUid: number | undefined,
 ): string => {
 	const ipv4 = outbounds.map((outbound) => outbound.server).filter(isIpv4);
@@ -92,7 +92,7 @@ export const singBoxUid = (config: UserConfig) =>
 export const applyKillSwitch = (
 	paths: Paths,
 	config: UserConfig,
-	outbounds: ReadonlyArray<SubscriptionOutbound>,
+	outbounds: ReadonlyArray<{ readonly server: string }>,
 ) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -102,7 +102,7 @@ export const applyKillSwitch = (
 		const activeHashFile = stateFile(paths, "killswitch.hash");
 		const current = yield* fs
 			.readFileString(activeHashFile)
-			.pipe(Effect.catch(() => Effect.succeed("")));
+			.pipe(Effect.orElseSucceed(() => ""));
 		if (current.trim() === hash) return;
 		const file = stateFile(paths, "killswitch.nft");
 		yield* fs.makeDirectory(paths.stateDir, { recursive: true });
@@ -111,14 +111,14 @@ export const applyKillSwitch = (
 		yield* runCaptureOrEcho("nft", ["delete", "table", "inet", "rpi_vpn"]);
 		const check = yield* runCapture("nft", ["-c", "-f", file]);
 		if (check.code !== 0)
-			return yield* Effect.fail(
-				new Error(`nft check failed: ${check.stderr.trim()}`),
-			);
+			return yield* new RpiVpnError({
+				message: `nft check failed: ${check.stderr.trim()}`,
+			});
 		const applied = yield* runCapture("nft", ["-f", file]);
 		if (applied.code !== 0)
-			return yield* Effect.fail(
-				new Error(`nft apply failed: ${applied.stderr.trim()}`),
-			);
+			return yield* new RpiVpnError({
+				message: `nft apply failed: ${applied.stderr.trim()}`,
+			});
 		yield* fs.writeFileString(activeHashFile, `${hash}\n`);
 		yield* fs.writeFileString(stateFile(paths, "killswitch.active"), "1\n");
 		yield* Effect.logInfo(`kill-switch applied (hash ${hash.slice(0, 12)})`);

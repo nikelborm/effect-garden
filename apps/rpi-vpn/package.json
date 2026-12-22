@@ -27,8 +27,9 @@
     "directory": "apps/rpi-vpn"
   },
   "scripts": {
+    "prepare": "effect-tsgo patch --typescript --no-oxlint",
     "start": "bun run src/main.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc"
   },
   "author": {
     "name": "nikelborm",
