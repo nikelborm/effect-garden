@@ -137,11 +137,12 @@ export function wrapBaseClassSoSubclassesReceiveBoundStatics<
       if (originalStaticMethodFunction === undefined)
         return Reflect.get(targetClass, propertyKey, receiver)
 
-      // TODO: why??
+      // Access through the wrapped base itself has the Proxy as receiver;
+      // bind those to the real class instead (keeps private statics working).
+      // A receiver that already is the real class needs no special case:
+      // the fallback branch returns it unchanged.
       const receiverClassToBindTo: object =
-        receiver === baseClassProxyWithBoundStatics || receiver === targetClass
-          ? targetClass
-          : receiver
+        receiver === baseClassProxyWithBoundStatics ? targetClass : receiver
 
       return getOrCreateBoundStaticMethod(
         receiverClassToBindTo,
@@ -187,7 +188,7 @@ interface FunctionalPropertyDescriptor extends PropertyDescriptor {
 
 const FunctionalPropertyDescriptorFilter = Filter.fromPredicate(
   (pd: PropertyDescriptor | undefined): pd is FunctionalPropertyDescriptor =>
-    typeof pd?.value === 'function',
+    pd !== undefined && typeof pd.value === 'function',
 )
 
 const BoundStaticMethodFunctionFilter = Filter.map(
@@ -201,7 +202,7 @@ const FilterPropertyKeysStoringNonProtoFunctions: Filter.Filter<
   PropertyKey,
   PropertyDescriptor | undefined
 > = ([klass, key, descriptor = Object.getOwnPropertyDescriptor(klass, key)]) =>
-  key === 'prototype' &&
+  key === 'prototype' ||
   Result.isFailure(FunctionalPropertyDescriptorFilter(descriptor))
     ? Result.fail(descriptor)
     : Result.succeed(key)
