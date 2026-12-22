@@ -1,3 +1,5 @@
+import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
+
 import * as DateTime from 'effect/DateTime'
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
@@ -9,7 +11,6 @@ import * as Schema from 'effect/Schema'
 
 import type { UserConfig } from './Config.ts'
 import { StateDir } from './Config.ts'
-import { TaggedMessageError } from './Errors.ts'
 import { sha256Hex } from './Hash.ts'
 import { runCaptureOrEcho } from './Process.ts'
 import { renderSingBoxConfig, SingBoxConfig } from './SingBox.ts'

@@ -1,10 +1,9 @@
-import { wrapBaseClassSoSubclassesReceiveBoundStatics } from '@evadev/effect-helpers/wrapBaseClassSoSubclassesReceiveBoundStatics.ts'
-
 import type * as Cause from 'effect/Cause'
 import * as Schema from 'effect/Schema'
 
-// Per-module errors live next to the code that raises them (`ConfigError`
-// in Config.ts, `SubscriptionError` in Subscription.ts, ...), built on the
+import { wrapBaseClassSoSubclassesReceiveBoundStatics } from './wrapBaseClassSoSubclassesReceiveBoundStatics.ts'
+
+// Per-module errors live next to the code that raises them, built on the
 // shared `TaggedMessageError` factory below. This module also formats a
 // cause chain for CLI/log lines, where printing just the outer message
 // would hide the underlying failure kept in `.cause`.

@@ -1,3 +1,5 @@
+import { formatErrorChain } from '@evadev/effect-helpers/Errors.ts'
+
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
 import * as FileSystem from 'effect/FileSystem'
@@ -6,7 +8,6 @@ import * as Schedule from 'effect/Schedule'
 
 import type { UserConfig } from './Config.ts'
 import { ConfigFile, loadConfig, StateDir } from './Config.ts'
-import { formatErrorChain } from './Errors.ts'
 import {
   applyKillSwitch,
   killSwitchIsActive,

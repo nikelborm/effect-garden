@@ -1,10 +1,10 @@
+import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 import type { Identity } from '@evadev/effect-helpers/Identity.ts'
 
 import * as Effect from 'effect/Effect'
 import * as Schema from 'effect/Schema'
 
 import type { RouteRuleConfig, UserConfig } from './Config.ts'
-import { TaggedMessageError } from './Errors.ts'
 import { sha256Hex } from './Hash.ts'
 import {
   Hysteria2Outbound,

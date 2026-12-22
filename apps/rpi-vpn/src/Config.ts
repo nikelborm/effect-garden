@@ -1,3 +1,4 @@
+import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 import type { Identity } from '@evadev/effect-helpers/Identity.ts'
 
 import * as Config from 'effect/Config'
@@ -8,8 +9,6 @@ import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 import * as Path from 'effect/Path'
 import * as Schema from 'effect/Schema'
-
-import { TaggedMessageError } from './Errors.ts'
 
 export class ConfigError extends TaggedMessageError<ConfigError>()(
   'ConfigError',

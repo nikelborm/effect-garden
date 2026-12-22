@@ -1,9 +1,8 @@
+import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 import type { Identity } from '@evadev/effect-helpers/Identity.ts'
 
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
-
-import { TaggedMessageError } from './Errors.ts'
 
 // sing-box outbounds (upstream 1.14 schema) produced from subscription URIs.
 //

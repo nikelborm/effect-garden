@@ -1,3 +1,8 @@
+import {
+  formatErrorChain,
+  TaggedMessageError,
+} from '@evadev/effect-helpers/Errors.ts'
+
 import * as BunCrypto from '@effect/platform-bun/BunCrypto'
 import * as BunHttpClient from '@effect/platform-bun/BunHttpClient'
 import * as BunServices from '@effect/platform-bun/BunServices'
@@ -22,7 +27,6 @@ import {
   setEnabled,
   stopSingBox,
 } from './Daemon.ts'
-import { formatErrorChain, TaggedMessageError } from './Errors.ts'
 import { installSingBox, installSystemd } from './Install.ts'
 import {
   applyKillSwitch,

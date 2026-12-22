@@ -1,9 +1,10 @@
+import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
+
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
 import * as Option from 'effect/Option'
 
 import { ConfigFile, ProjectDir, StateDir } from './Config.ts'
-import { TaggedMessageError } from './Errors.ts'
 import { findInPath, runCaptureOrEcho, runInheritChecked } from './Process.ts'
 
 export class InstallError extends TaggedMessageError<InstallError>()(
