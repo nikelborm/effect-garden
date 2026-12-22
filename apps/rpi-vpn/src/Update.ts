@@ -5,7 +5,8 @@ import * as Schema from 'effect/Schema'
 
 import type { UserConfig } from './Config.ts'
 import { StateDir } from './Config.ts'
-import { runCaptureOrEcho, sha256 } from './Process.ts'
+import { sha256Hex } from './Hash.ts'
+import { runCaptureOrEcho } from './Process.ts'
 import { renderSingBoxConfig, SingBoxConfig } from './SingBox.ts'
 import { parseSubscription, type SubscriptionOutbound } from './Subscription.ts'
 
@@ -160,8 +161,10 @@ export const renderFromRaw = Effect.fn(function* (
   const outbounds: Array<SubscriptionOutbound> = yield* Effect.fromResult(
     parseSubscription(raw),
   )
-  const rendered = yield* Effect.fromResult(
-    renderSingBoxConfig(config, outbounds, `${stateDir}/cache.db`),
+  const rendered = yield* renderSingBoxConfig(
+    config,
+    outbounds,
+    `${stateDir}/cache.db`,
   )
   const encodedConfig = yield* Effect.mapError(
     encodeSingBoxConfigToJsonString(rendered.config),
@@ -170,7 +173,7 @@ export const renderFromRaw = Effect.fn(function* (
     ),
   )
   const text = `${encodedConfig}\n`
-  const hash = sha256(text)
+  const hash = yield* sha256Hex(text)
   const hashFile = `${stateDir}/desired.hash`
   const previous = yield* Effect.orElseSucceed(
     fs.readFileString(hashFile),

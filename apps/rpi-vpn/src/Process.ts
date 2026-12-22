@@ -110,6 +110,3 @@ export const findInPath = Effect.fn(function* (name: string) {
   }
   return Option.none<string>()
 })
-
-export const sha256 = (text: string): string =>
-  new Bun.CryptoHasher('sha256').update(text).digest('hex')

@@ -4,7 +4,8 @@ import * as Schema from 'effect/Schema'
 
 import type { UserConfig } from './Config.ts'
 import { StateDir } from './Config.ts'
-import { runCapture, runCaptureOrEcho, sha256 } from './Process.ts'
+import { sha256Hex } from './Hash.ts'
+import { runCapture, runCaptureOrEcho } from './Process.ts'
 
 export class KillSwitchError extends Schema.TaggedError<
   KillSwitchError,
@@ -113,7 +114,7 @@ export const applyKillSwitch = Effect.fn(function* (
   const fs = yield* FileSystem.FileSystem
   const uid = yield* singBoxUid(config)
   const script = renderKillSwitch(config, outbounds, uid)
-  const hash = sha256(script)
+  const hash = yield* sha256Hex(script)
   const activeHashFile = `${stateDir}/killswitch.hash`
   const current = yield* Effect.orElseSucceed(
     fs.readFileString(activeHashFile),

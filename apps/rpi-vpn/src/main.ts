@@ -1,8 +1,10 @@
+import * as BunCrypto from '@effect/platform-bun/BunCrypto'
 import * as BunServices from '@effect/platform-bun/BunServices'
 import * as Console from 'effect/Console'
 import { Argument, Command, Flag } from 'effect/cli'
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
+import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
 
@@ -343,7 +345,7 @@ const root = Command.make('rpi-vpn').pipe(
 /** @effect-diagnostics strictEffectProvide:off */
 const program = Effect.provide(
   Command.runWith(root, { version: '0.1.0' })(process.argv.slice(2)),
-  BunServices.layer,
+  Layer.mergeAll(BunServices.layer, BunCrypto.layerDigest),
 )
 
 Effect.runPromise(program).catch((cause: unknown) => {
