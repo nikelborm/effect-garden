@@ -7,7 +7,7 @@ import type { Paths, UserConfig } from './Config.ts'
 import { stateFile } from './Config.ts'
 import { RpiVpnError, toRpiVpnError } from './Errors.ts'
 import { runCaptureOrEcho, sha256 } from './Process.ts'
-import { renderSingBoxConfig } from './SingBox.ts'
+import { renderSingBoxConfig, SingBoxConfig } from './SingBox.ts'
 import { parseSubscription, type SubscriptionOutbound } from './Subscription.ts'
 
 export interface UpdateResult {
@@ -131,7 +131,7 @@ export const renderFromRaw = Effect.fn(function* (
     catch: cause => toRpiVpnError(cause),
   })
   const encodedConfig = yield* Schema.encodeEffect(
-    Schema.fromJsonString(Schema.Unknown, { space: 2 }),
+    Schema.fromJsonString(SingBoxConfig, { space: 2 }),
   )(rendered.config).pipe(Effect.mapError(cause => toRpiVpnError(cause)))
   const text = `${encodedConfig}\n`
   const hash = sha256(text)

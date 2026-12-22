@@ -1,116 +1,159 @@
+import type { Identity } from '@evadev/effect-helpers/Identity.ts'
+
+import * as Schema from 'effect/Schema'
+
 import type { RouteRuleConfig, UserConfig } from './Config.ts'
-import type {
+import {
   Hysteria2Outbound,
   SshOutbound,
-  SubscriptionOutbound,
+  type SubscriptionOutbound,
 } from './Subscription.ts'
 
 // Minimal upstream sing-box (1.14) config shapes we emit. Field spellings
 // here follow upstream, not Throne's fork (which targets a patched 1.11).
 
-export interface SelectorOutbound {
-  readonly type: 'selector'
-  readonly tag: string
-  readonly outbounds: ReadonlyArray<string>
-  readonly default: string
-}
+export const SelectorOutbound = Schema.Struct({
+  type: Schema.Literal('selector'),
+  tag: Schema.String,
+  outbounds: Schema.Array(Schema.String),
+  default: Schema.String,
+})
 
-export interface DirectOutbound {
-  readonly type: 'direct'
-  readonly tag: string
-}
+export interface SelectorOutbound
+  extends Identity<typeof SelectorOutbound.Type> {}
+
+export const DirectOutbound = Schema.Struct({
+  type: Schema.Literal('direct'),
+  tag: Schema.String,
+})
+
+export interface DirectOutbound extends Identity<typeof DirectOutbound.Type> {}
+
+export const Outbound = Schema.Union([
+  Hysteria2Outbound,
+  SshOutbound,
+  SelectorOutbound,
+  DirectOutbound,
+])
 
 export type Outbound =
   Hysteria2Outbound | SshOutbound | SelectorOutbound | DirectOutbound
 
-export interface TunInbound {
-  readonly type: 'tun'
-  readonly tag: string
-  readonly interface_name: string
-  readonly address: ReadonlyArray<string>
-  readonly mtu: number
-  readonly auto_route: boolean
-  readonly strict_route: boolean
+export const TunInbound = Schema.Struct({
+  type: Schema.Literal('tun'),
+  tag: Schema.String,
+  interface_name: Schema.String,
+  address: Schema.Array(Schema.String),
+  mtu: Schema.Finite,
+  auto_route: Schema.Boolean,
+  strict_route: Schema.Boolean,
   // Deliberately off: auto_redirect (nftables pre-matching) prevents the host
   // acting as a LAN gateway later. The kill-switch nft table covers the
   // fail-closed requirement instead.
-  readonly auto_redirect: boolean
-  readonly route_exclude_address: ReadonlyArray<string>
-}
+  auto_redirect: Schema.Boolean,
+  route_exclude_address: Schema.Array(Schema.String),
+})
 
-export interface MixedInbound {
-  readonly type: 'mixed'
-  readonly tag: string
-  readonly listen: string
-  readonly listen_port: number
-}
+export interface TunInbound extends Identity<typeof TunInbound.Type> {}
+
+export const MixedInbound = Schema.Struct({
+  type: Schema.Literal('mixed'),
+  tag: Schema.String,
+  listen: Schema.String,
+  listen_port: Schema.Finite,
+})
+
+export interface MixedInbound extends Identity<typeof MixedInbound.Type> {}
+
+export const Inbound = Schema.Union([TunInbound, MixedInbound])
 
 export type Inbound = TunInbound | MixedInbound
 
-export interface DnsServer {
-  readonly type: string
-  readonly tag: string
-  readonly server?: string
-  readonly server_port?: number
-  readonly path?: string
-  readonly detour?: string
-  readonly domain_resolver?: string
-  readonly predefined?: Record<string, ReadonlyArray<string>>
-}
+export const DnsServer = Schema.Struct({
+  type: Schema.String,
+  tag: Schema.String,
+  server: Schema.optionalKey(Schema.String),
+  server_port: Schema.optionalKey(Schema.Finite),
+  path: Schema.optionalKey(Schema.String),
+  detour: Schema.optionalKey(Schema.String),
+  domain_resolver: Schema.optionalKey(Schema.String),
+  predefined: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  ),
+})
 
-export interface DnsRule {
-  readonly action: 'route'
-  readonly server: string
-  readonly domain_suffix?: ReadonlyArray<string>
-  readonly rule_set?: ReadonlyArray<string>
-}
+export interface DnsServer extends Identity<typeof DnsServer.Type> {}
 
-export interface DnsConfig {
-  readonly servers: ReadonlyArray<DnsServer>
-  readonly rules: ReadonlyArray<DnsRule>
-  readonly final: string
-  readonly disable_cache: boolean
-  readonly cache_capacity: number
-}
+export const DnsRule = Schema.Struct({
+  action: Schema.Literal('route'),
+  server: Schema.String,
+  domain_suffix: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  rule_set: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+})
 
-export interface RouteRule {
-  readonly action: string
-  readonly outbound?: string
-  readonly server?: string
-  readonly protocol?: string
-  readonly domain_suffix?: ReadonlyArray<string>
-  readonly ip_cidr?: ReadonlyArray<string>
-  readonly rule_set?: ReadonlyArray<string>
-  readonly process_name?: ReadonlyArray<string>
-  readonly process_path?: ReadonlyArray<string>
-}
+export interface DnsRule extends Identity<typeof DnsRule.Type> {}
 
-export interface RemoteRuleSet {
-  readonly type: 'remote'
-  readonly tag: string
-  readonly format: 'binary'
-  readonly url: string
-  readonly update_interval: string
-}
+export const DnsConfig = Schema.Struct({
+  servers: Schema.Array(DnsServer),
+  rules: Schema.Array(DnsRule),
+  final: Schema.String,
+  disable_cache: Schema.Boolean,
+  cache_capacity: Schema.Finite,
+})
 
-export interface RouteConfig {
-  readonly rules: ReadonlyArray<RouteRule>
-  readonly final: string
-  readonly auto_detect_interface: boolean
-  readonly default_domain_resolver: string
-  readonly rule_set: ReadonlyArray<RemoteRuleSet>
-}
+export interface DnsConfig extends Identity<typeof DnsConfig.Type> {}
 
-export interface SingBoxConfig {
-  readonly log: { readonly level: string }
-  readonly inbounds: ReadonlyArray<Inbound>
-  readonly outbounds: ReadonlyArray<Outbound>
-  readonly dns: DnsConfig
-  readonly route: RouteConfig
-  readonly experimental: {
-    readonly cache_file: { readonly enabled: boolean; readonly path: string }
-  }
-}
+export const RouteRule = Schema.Struct({
+  action: Schema.String,
+  outbound: Schema.optionalKey(Schema.String),
+  server: Schema.optionalKey(Schema.String),
+  protocol: Schema.optionalKey(Schema.String),
+  domain_suffix: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  ip_cidr: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  rule_set: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  process_name: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  process_path: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+})
+
+export interface RouteRule extends Identity<typeof RouteRule.Type> {}
+
+export const RemoteRuleSet = Schema.Struct({
+  type: Schema.Literal('remote'),
+  tag: Schema.String,
+  format: Schema.Literal('binary'),
+  url: Schema.String,
+  update_interval: Schema.String,
+})
+
+export interface RemoteRuleSet extends Identity<typeof RemoteRuleSet.Type> {}
+
+export const RouteConfig = Schema.Struct({
+  rules: Schema.Array(RouteRule),
+  final: Schema.String,
+  auto_detect_interface: Schema.Boolean,
+  default_domain_resolver: Schema.String,
+  rule_set: Schema.Array(RemoteRuleSet),
+})
+
+export interface RouteConfig extends Identity<typeof RouteConfig.Type> {}
+
+export const SingBoxConfig = Schema.Struct({
+  log: Schema.Struct({
+    level: Schema.String,
+  }),
+  inbounds: Schema.Array(Inbound),
+  outbounds: Schema.Array(Outbound),
+  dns: DnsConfig,
+  route: RouteConfig,
+  experimental: Schema.Struct({
+    cache_file: Schema.Struct({
+      enabled: Schema.Boolean,
+      path: Schema.String,
+    }),
+  }),
+})
+
+export interface SingBoxConfig extends Identity<typeof SingBoxConfig.Type> {}
 
 const dedupe = (values: ReadonlyArray<string>): Array<string> => [
   ...new Set(values),
@@ -222,10 +265,12 @@ const splitRule = (
   return out
 }
 
-export interface RenderedConfig {
-  readonly config: SingBoxConfig
-  readonly profileNames: ReadonlyArray<string>
-}
+export const RenderedConfig = Schema.Struct({
+  config: SingBoxConfig,
+  profileNames: Schema.Array(Schema.String),
+})
+
+export interface RenderedConfig extends Identity<typeof RenderedConfig.Type> {}
 
 export const renderSingBoxConfig = (
   config: UserConfig,
