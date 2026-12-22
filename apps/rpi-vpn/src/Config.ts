@@ -9,22 +9,11 @@ import * as Option from 'effect/Option'
 import * as Path from 'effect/Path'
 import * as Schema from 'effect/Schema'
 
-export class ConfigError extends Schema.TaggedError<
-  ConfigError,
-  { readonly brand: unique symbol }
->()('ConfigError', {
-  message: Schema.String,
-  cause: Schema.optionalKey(Schema.ErrorInstance()),
-}) {
-  static passthroughCause = (message: string) => (cause: Error) =>
-    ConfigError.make({ message, cause })
+import { TaggedMessageError } from './Errors.ts'
 
-  static fromUnknownCause = (cause: unknown) =>
-    ConfigError.make({
-      message: cause instanceof Error ? cause.message : 'Unknown err',
-      cause: cause instanceof Error ? cause : new Error(String(cause)),
-    })
-}
+export class ConfigError extends TaggedMessageError<ConfigError>()(
+  'ConfigError',
+) {}
 
 // User-facing configuration. One route rule here is intentionally *not* a
 // sing-box rule: a rule may carry several matcher lists (domain suffixes AND
@@ -139,9 +128,7 @@ export const loadConfig = Effect.gen(function* () {
   const text = yield* fs.readFileString(configFile)
   return yield* Effect.mapError(
     decodeUserConfigFromJsonString(text),
-    ConfigError.passthroughCause(
-      `config ${configFile} is not valid JSON or does not match the schema`,
-    ),
+    ConfigError.passthroughCause`config ${configFile} is not valid JSON or does not match the schema`,
   )
 })
 
@@ -153,7 +140,7 @@ export const saveConfig = Effect.fn(function* (config: UserConfig) {
   yield* fs.makeDirectory(dir, { recursive: true })
   const encoded = yield* Effect.mapError(
     encodeUserConfigToJsonString(config),
-    ConfigError.passthroughCause('could not encode the config to JSON'),
+    ConfigError.passthroughCause`could not encode the config to JSON`,
   )
   // Staging must stay in the destination directory: `rename` is only atomic
   // (and only works at all) on the same filesystem, unlike the OS tmpdir.

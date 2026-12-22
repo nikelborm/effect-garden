@@ -3,6 +3,8 @@ import type { Identity } from '@evadev/effect-helpers/Identity.ts'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 
+import { TaggedMessageError } from './Errors.ts'
+
 // sing-box outbounds (upstream 1.14 schema) produced from subscription URIs.
 //
 // Mapping notes, derived by diffing Throne's parsed profiles against the raw
@@ -17,22 +19,9 @@ import * as Schema from 'effect/Schema'
 //   authorized_keys line; both are decoded back to the plain forms sing-box
 //   expects.
 
-export class SubscriptionError extends Schema.TaggedError<
-  SubscriptionError,
-  { readonly brand: unique symbol }
->()('SubscriptionError', {
-  message: Schema.String,
-  cause: Schema.optionalKey(Schema.ErrorInstance()),
-}) {
-  static passthroughCause = (message: string) => (cause: Error) =>
-    SubscriptionError.make({ message, cause })
-
-  static fromUnknownCause = (cause: unknown) =>
-    SubscriptionError.make({
-      message: cause instanceof Error ? cause.message : 'Unknown err',
-      cause: cause instanceof Error ? cause : new Error(String(cause)),
-    })
-}
+export class SubscriptionError extends TaggedMessageError<SubscriptionError>()(
+  'SubscriptionError',
+) {}
 
 const TlsOptions = Schema.Struct({
   enabled: Schema.Boolean,
@@ -145,27 +134,25 @@ const parseLink = (
   Result.gen(function* () {
     const url = yield* Result.try({
       try: () => new URL(line),
-      catch: SubscriptionError.fromUnknownCause,
+      catch: cause => SubscriptionError.fromUnknownCause(cause),
     })
     const name = yield* Result.try({
       try: () =>
         url.hash !== '' ? decodeURIComponent(url.hash.slice(1)) : url.hostname,
-      catch: SubscriptionError.fromUnknownCause,
+      catch: cause => SubscriptionError.fromUnknownCause(cause),
     })
     if (url.protocol === 'hysteria2:' || url.protocol === 'hy2:')
       return yield* Result.try({
         try: () => parseHysteria2(url, name),
-        catch: SubscriptionError.fromUnknownCause,
+        catch: cause => SubscriptionError.fromUnknownCause(cause),
       })
     if (url.protocol === 'ssh:')
       return yield* Result.try({
         try: () => parseSsh(url, name),
-        catch: SubscriptionError.fromUnknownCause,
+        catch: cause => SubscriptionError.fromUnknownCause(cause),
       })
     return yield* Result.fail(
-      SubscriptionError.make({
-        message: `unsupported subscription link scheme "${url.protocol}" in profile "${name}"`,
-      }),
+      SubscriptionError.fromMessage`unsupported subscription link scheme "${url.protocol}" in profile "${name}"`,
     )
   })
 
@@ -189,9 +176,7 @@ export const parseSubscription = (
       const decoded = base64Decode(text.replace(/\s+/g, ''))
       if (!looksLikeLinkList(decoded))
         return yield* Result.fail(
-          SubscriptionError.make({
-            message: 'subscription is neither a link list nor base64 of one',
-          }),
+          SubscriptionError.fromMessage`subscription is neither a link list nor base64 of one`,
         )
       lines = decoded.split('\n')
     }
@@ -202,17 +187,13 @@ export const parseSubscription = (
     }
     if (outbounds.length === 0)
       return yield* Result.fail(
-        SubscriptionError.make({
-          message: 'subscription contained no profiles',
-        }),
+        SubscriptionError.fromMessage`subscription contained no profiles`,
       )
     // Validate our own output against the outbound schemas.
     for (const outbound of outbounds)
       yield* Result.mapError(
         decodeSubscriptionOutboundResult(outbound),
-        SubscriptionError.passthroughCause(
-          'subscription contained a profile that does not match the outbound schema',
-        ),
+        SubscriptionError.passthroughCause`subscription contained a profile that does not match the outbound schema`,
       )
     return outbounds
   })

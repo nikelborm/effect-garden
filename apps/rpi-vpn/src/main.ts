@@ -6,7 +6,6 @@ import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
 import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
-import * as Schema from 'effect/Schema'
 
 import {
   ConfigFile,
@@ -22,7 +21,7 @@ import {
   setEnabled,
   stopSingBox,
 } from './Daemon.ts'
-import { formatErrorChain } from './Errors.ts'
+import { formatErrorChain, TaggedMessageError } from './Errors.ts'
 import { installSingBox, installSystemd } from './Install.ts'
 import {
   applyKillSwitch,
@@ -38,22 +37,7 @@ import {
   updateSubscription,
 } from './Update.ts'
 
-export class CliError extends Schema.TaggedError<
-  CliError,
-  { readonly brand: unique symbol }
->()('CliError', {
-  message: Schema.String,
-  cause: Schema.optionalKey(Schema.ErrorInstance()),
-}) {
-  static passthroughCause = (message: string) => (cause: Error) =>
-    CliError.make({ message, cause })
-
-  static fromUnknownCause = (cause: unknown) =>
-    CliError.make({
-      message: cause instanceof Error ? cause.message : 'Unknown err',
-      cause: cause instanceof Error ? cause : new Error(String(cause)),
-    })
-}
+export class CliError extends TaggedMessageError<CliError>()('CliError') {}
 
 const pathFlags = () => ({
   config: Flag.String('config').pipe(
@@ -122,18 +106,14 @@ const checkCommand = Command.make('check', pathFlags(), () =>
     const stateDir = yield* StateDir
     const singBox = yield* findInPath('sing-box')
     if (Option.isNone(singBox))
-      return yield* CliError.make({
-        message: 'sing-box not found in PATH — run `rpi-vpn install sing-box`',
-      })
+      return yield* CliError.fromMessage`sing-box not found in PATH — run \`rpi-vpn install sing-box\``
     const result = yield* runCaptureOrEcho(singBox.value, [
       'check',
       '-c',
       `${stateDir}/sing-box.json`,
     ])
     if (result.code !== 0)
-      return yield* CliError.make({
-        message: `sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`,
-      })
+      return yield* CliError.fromMessage`sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`
     yield* Console.log(`sing-box check ok (${singBox.value})`)
   }),
 ).pipe(
@@ -209,9 +189,7 @@ const selectCommand = Command.make(
       parseSubscription(yield* readCachedRaw),
     )).map(outbound => outbound.tag)
     if (!names.includes(flags.profile))
-      return yield* CliError.make({
-        message: `profile "${flags.profile}" not in cached subscription (available: ${names.join(', ')})`,
-      })
+      return yield* CliError.fromMessage`profile "${flags.profile}" not in cached subscription (available: ${names.join(', ')})`
     const updated = { ...config, selectedProfile: flags.profile }
     yield* saveConfig(updated)
     yield* renderFromRaw(updated, yield* readCachedRaw)

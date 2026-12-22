@@ -1,28 +1,15 @@
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
-import * as Schema from 'effect/Schema'
 
 import type { UserConfig } from './Config.ts'
 import { StateDir } from './Config.ts'
+import { TaggedMessageError } from './Errors.ts'
 import { sha256Hex } from './Hash.ts'
 import { runCapture, runCaptureOrEcho } from './Process.ts'
 
-export class KillSwitchError extends Schema.TaggedError<
-  KillSwitchError,
-  { readonly brand: unique symbol }
->()('KillSwitchError', {
-  message: Schema.String,
-  cause: Schema.optionalKey(Schema.ErrorInstance()),
-}) {
-  static passthroughCause = (message: string) => (cause: Error) =>
-    KillSwitchError.make({ message, cause })
-
-  static fromUnknownCause = (cause: unknown) =>
-    KillSwitchError.make({
-      message: cause instanceof Error ? cause.message : 'Unknown err',
-      cause: cause instanceof Error ? cause : new Error(String(cause)),
-    })
-}
+export class KillSwitchError extends TaggedMessageError<KillSwitchError>()(
+  'KillSwitchError',
+) {}
 
 // Independent nftables fail-closed table. It intentionally does not depend
 // on sing-box config semantics: it lives in the kernel, so it stays in
@@ -128,14 +115,10 @@ export const applyKillSwitch = Effect.fn(function* (
   yield* runCaptureOrEcho('nft', ['delete', 'table', 'inet', 'rpi_vpn'])
   const check = yield* runCapture('nft', ['-c', '-f', file])
   if (check.code !== 0)
-    return yield* KillSwitchError.make({
-      message: `nft check failed: ${check.stderr.trim()}`,
-    })
+    return yield* KillSwitchError.fromMessage`nft check failed: ${check.stderr.trim()}`
   const applied = yield* runCapture('nft', ['-f', file])
   if (applied.code !== 0)
-    return yield* KillSwitchError.make({
-      message: `nft apply failed: ${applied.stderr.trim()}`,
-    })
+    return yield* KillSwitchError.fromMessage`nft apply failed: ${applied.stderr.trim()}`
   yield* fs.writeFileString(activeHashFile, `${hash}\n`)
   yield* fs.writeFileString(`${stateDir}/killswitch.active`, '1\n')
   yield* Effect.logInfo(`kill-switch applied (hash ${hash.slice(0, 12)})`)

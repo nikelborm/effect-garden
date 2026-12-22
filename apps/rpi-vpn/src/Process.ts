@@ -7,30 +7,18 @@ import * as Option from 'effect/Option'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ChildProcessSpawner } from 'effect/process'
 import { ChildProcess } from 'effect/process'
-import * as Schema from 'effect/Schema'
 import type * as Scope from 'effect/Scope'
 import * as Stream from 'effect/Stream'
+
+import { TaggedMessageError } from './Errors.ts'
 
 // Small wrappers over the Effect ChildProcessSpawner. Short commands are run
 // capturing output; install helpers run with inherited stdio so sudo/apt
 // prompts stay interactive.
 
-export class ProcessError extends Schema.TaggedError<
-  ProcessError,
-  { readonly brand: unique symbol }
->()('ProcessError', {
-  message: Schema.String,
-  cause: Schema.optionalKey(Schema.ErrorInstance()),
-}) {
-  static passthroughCause = (message: string) => (cause: Error) =>
-    ProcessError.make({ message, cause })
-
-  static fromUnknownCause = (cause: unknown) =>
-    ProcessError.make({
-      message: cause instanceof Error ? cause.message : 'Unknown err',
-      cause: cause instanceof Error ? cause : new Error(String(cause)),
-    })
-}
+export class ProcessError extends TaggedMessageError<ProcessError>()(
+  'ProcessError',
+) {}
 
 export interface CaptureResult {
   readonly code: number
@@ -91,9 +79,7 @@ export const runInheritChecked = Effect.fn(function* (
 ) {
   const code = yield* runInherit(command, args)
   if (code !== 0)
-    return yield* ProcessError.make({
-      message: `${command} ${args.join(' ')} exited with ${code}`,
-    })
+    return yield* ProcessError.fromMessage`${command} ${args.join(' ')} exited with ${code}`
 })
 
 // PATH lookup (the manager always finds sing-box this way; how it got into

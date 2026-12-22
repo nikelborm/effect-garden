@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect'
 import * as Schema from 'effect/Schema'
 
 import type { RouteRuleConfig, UserConfig } from './Config.ts'
+import { TaggedMessageError } from './Errors.ts'
 import { sha256Hex } from './Hash.ts'
 import {
   Hysteria2Outbound,
@@ -14,22 +15,9 @@ import {
 // Minimal upstream sing-box (1.14) config shapes we emit. Field spellings
 // here follow upstream, not Throne's fork (which targets a patched 1.11).
 
-export class SingBoxError extends Schema.TaggedError<
-  SingBoxError,
-  { readonly brand: unique symbol }
->()('SingBoxError', {
-  message: Schema.String,
-  cause: Schema.optionalKey(Schema.ErrorInstance()),
-}) {
-  static passthroughCause = (message: string) => (cause: Error) =>
-    SingBoxError.make({ message, cause })
-
-  static fromUnknownCause = (cause: unknown) =>
-    SingBoxError.make({
-      message: cause instanceof Error ? cause.message : 'Unknown err',
-      cause: cause instanceof Error ? cause : new Error(String(cause)),
-    })
-}
+export class SingBoxError extends TaggedMessageError<SingBoxError>()(
+  'SingBoxError',
+) {}
 
 export const SelectorOutbound = Schema.Struct({
   type: Schema.Literal('selector'),
@@ -214,9 +202,7 @@ const resolveRuleSet = Effect.fn(function* (
   }
   const url = config.ruleSetUrls[entry]
   if (url === undefined)
-    return yield* SingBoxError.make({
-      message: `unknown built-in rule-set "${entry}" (add it to ruleSetUrls)`,
-    })
+    return yield* SingBoxError.fromMessage`unknown built-in rule-set "${entry}" (add it to ruleSetUrls)`
   collected.set(entry, {
     type: 'remote',
     tag: entry,
@@ -241,7 +227,7 @@ const remoteDnsServers = Effect.fn(function* (config: UserConfig) {
     else {
       const url = yield* Effect.try({
         try: () => new URL(raw),
-        catch: SingBoxError.fromUnknownCause,
+        catch: cause => SingBoxError.fromUnknownCause(cause),
       })
       servers.push({
         type: 'https',
@@ -282,9 +268,7 @@ const splitRule = Effect.fn(function* (
     out.push({ ...base, rule_set: tags })
   }
   if (out.length === 0)
-    return yield* SingBoxError.make({
-      message: `route rule "${rule.name}" has no matchers`,
-    })
+    return yield* SingBoxError.fromMessage`route rule "${rule.name}" has no matchers`
   return out
 })
 
@@ -302,9 +286,7 @@ export const renderSingBoxConfig = Effect.fn(function* (
 ) {
   const profileNames = outbounds.map(outbound => outbound.tag)
   if (!profileNames.includes(config.selectedProfile))
-    return yield* SingBoxError.make({
-      message: `selected profile "${config.selectedProfile}" not in subscription (available: ${profileNames.join(', ')})`,
-    })
+    return yield* SingBoxError.fromMessage`selected profile "${config.selectedProfile}" not in subscription (available: ${profileNames.join(', ')})`
 
   const collectedRuleSets = new Map<string, RemoteRuleSet>()
   const routeRules: Array<RouteRule> = [{ action: 'sniff' }]
@@ -346,9 +328,7 @@ export const renderSingBoxConfig = Effect.fn(function* (
   const remotes = yield* remoteDnsServers(config)
   const firstRemote = remotes[0]
   if (firstRemote === undefined)
-    return yield* SingBoxError.make({
-      message: 'dnsRemoteUrls must contain at least one server',
-    })
+    return yield* SingBoxError.fromMessage`dnsRemoteUrls must contain at least one server`
 
   const inbounds: Array<Inbound> = [
     {

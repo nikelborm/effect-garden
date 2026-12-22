@@ -5,27 +5,15 @@ import * as Schema from 'effect/Schema'
 
 import type { UserConfig } from './Config.ts'
 import { StateDir } from './Config.ts'
+import { TaggedMessageError } from './Errors.ts'
 import { sha256Hex } from './Hash.ts'
 import { runCaptureOrEcho } from './Process.ts'
 import { renderSingBoxConfig, SingBoxConfig } from './SingBox.ts'
 import { parseSubscription, type SubscriptionOutbound } from './Subscription.ts'
 
-export class UpdateError extends Schema.TaggedError<
-  UpdateError,
-  { readonly brand: unique symbol }
->()('UpdateError', {
-  message: Schema.String,
-  cause: Schema.optionalKey(Schema.ErrorInstance()),
-}) {
-  static passthroughCause = (message: string) => (cause: Error) =>
-    UpdateError.make({ message, cause })
-
-  static fromUnknownCause = (cause: unknown) =>
-    UpdateError.make({
-      message: cause instanceof Error ? cause.message : 'Unknown err',
-      cause: cause instanceof Error ? cause : new Error(String(cause)),
-    })
-}
+export class UpdateError extends TaggedMessageError<UpdateError>()(
+  'UpdateError',
+) {}
 
 const SingBoxConfigFromJsonString = Schema.fromJsonString(SingBoxConfig, {
   space: 2,
@@ -95,15 +83,13 @@ const fetchOnce = (
     const response = yield* Effect.tryPromise({
       // @effect-diagnostics-next-line globalFetchInEffect:off
       try: () => fetch(url, init),
-      catch: UpdateError.fromUnknownCause,
+      catch: cause => UpdateError.fromUnknownCause(cause),
     })
     if (!response.ok)
-      return yield* UpdateError.make({
-        message: `subscription fetch HTTP ${response.status}`,
-      })
+      return yield* UpdateError.fromMessage`subscription fetch HTTP ${response.status}`
     return yield* Effect.tryPromise({
       try: () => response.text(),
-      catch: UpdateError.fromUnknownCause,
+      catch: cause => UpdateError.fromUnknownCause(cause),
     })
   })
 
@@ -120,14 +106,10 @@ export const fetchSubscription = Effect.fn(function* (
   const urlFile = `${stateDir}/subscription.url`
   const url = (yield* Effect.mapError(
     fs.readFileString(urlFile),
-    UpdateError.passthroughCause(
-      `no subscription URL at ${urlFile} (create it with: printf '%s' 'URL' | sudo tee ${urlFile} >/dev/null && sudo chmod 600 ${urlFile})`,
-    ),
+    UpdateError.passthroughCause`no subscription URL at ${urlFile} (create it with: printf '%s' 'URL' | sudo tee ${urlFile} >/dev/null && sudo chmod 600 ${urlFile})`,
   )).trim()
   if (url === '')
-    return yield* UpdateError.make({
-      message: `subscription URL file ${urlFile} is empty`,
-    })
+    return yield* UpdateError.fromMessage`subscription URL file ${urlFile} is empty`
   const viaProxy = yield* fs.exists(`${stateDir}/killswitch.active`)
   const firstFetch = fetchOnce(
     url,
@@ -138,9 +120,7 @@ export const fetchSubscription = Effect.fn(function* (
   return yield* viaProxy || !allowDirect
     ? Effect.mapError(
         firstFetch,
-        UpdateError.passthroughCause(
-          'subscription fetch failed (through local proxy)',
-        ),
+        UpdateError.passthroughCause`subscription fetch failed (through local proxy)`,
       )
     : Effect.catch(firstFetch, cause =>
         Effect.andThen(
@@ -168,9 +148,7 @@ export const renderFromRaw = Effect.fn(function* (
   )
   const encodedConfig = yield* Effect.mapError(
     encodeSingBoxConfigToJsonString(rendered.config),
-    UpdateError.passthroughCause(
-      'could not encode the rendered sing-box config to JSON',
-    ),
+    UpdateError.passthroughCause`could not encode the rendered sing-box config to JSON`,
   )
   const text = `${encodedConfig}\n`
   const hash = yield* sha256Hex(text)
@@ -192,9 +170,7 @@ export const renderFromRaw = Effect.fn(function* (
       selected: config.selectedProfile,
       profiles: rendered.profileNames,
     }),
-    UpdateError.passthroughCause(
-      'could not encode the last-update record to JSON',
-    ),
+    UpdateError.passthroughCause`could not encode the last-update record to JSON`,
   )
   yield* fs.writeFileString(
     `${stateDir}/last-update.json`,
@@ -226,9 +202,7 @@ export const readCachedRaw = Effect.gen(function* () {
   const file = `${stateDir}/subscription.txt`
   return yield* Effect.mapError(
     fs.readFileString(file),
-    UpdateError.passthroughCause(
-      `no cached subscription at ${file} — run \`update\` first`,
-    ),
+    UpdateError.passthroughCause`no cached subscription at ${file} — run \`update\` first`,
   )
 })
 
