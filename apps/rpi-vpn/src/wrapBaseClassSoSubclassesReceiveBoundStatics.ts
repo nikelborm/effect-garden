@@ -76,36 +76,14 @@ export function wrapBaseClassSoSubclassesReceiveBoundStatics<
     receiverClassToBindTo: object,
     propertyKeyToBind: PropertyKey,
     originalStaticMethodFunction: BoundStaticMethodFunction,
-  ): BoundStaticMethodFunction => {
-    let boundMethodsForReceiverClass:
-      | Map<PropertyKey, BoundStaticMethodFunction>
-      | undefined = boundStaticMethodCacheByReceiver.get(receiverClassToBindTo)
-
-    if (boundMethodsForReceiverClass === undefined) {
-      boundMethodsForReceiverClass = new Map<
-        PropertyKey,
-        BoundStaticMethodFunction
-      >()
-      boundStaticMethodCacheByReceiver.set(
-        receiverClassToBindTo,
-        boundMethodsForReceiverClass,
-      )
-    }
-
-    const alreadyBoundStaticMethod: BoundStaticMethodFunction | undefined =
-      boundMethodsForReceiverClass.get(propertyKeyToBind)
-
-    if (alreadyBoundStaticMethod !== undefined) return alreadyBoundStaticMethod
-
-    const newlyBoundStaticMethod: BoundStaticMethodFunction =
-      originalStaticMethodFunction.bind(
-        receiverClassToBindTo,
-      ) as BoundStaticMethodFunction
-
-    boundMethodsForReceiverClass.set(propertyKeyToBind, newlyBoundStaticMethod)
-
-    return newlyBoundStaticMethod
-  }
+    boundMethodsForReceiverClass = boundStaticMethodCacheByReceiver.getOrInsertComputed(
+      receiverClassToBindTo,
+      () => new Map<PropertyKey, BoundStaticMethodFunction>(),
+    ),
+  ) =>
+    boundMethodsForReceiverClass.getOrInsertComputed(propertyKeyToBind, () =>
+      originalStaticMethodFunction.bind(receiverClassToBindTo),
+    )
 
   // ---------------------------------------------------------------------------
   // Stage 3 (setup): Remember which subclasses have been prepared, so the
