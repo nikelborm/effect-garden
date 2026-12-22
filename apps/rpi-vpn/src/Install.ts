@@ -1,10 +1,27 @@
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
 import * as Option from 'effect/Option'
+import * as Schema from 'effect/Schema'
 
 import { ConfigFile, ProjectDir, StateDir } from './Config.ts'
-import { RpiVpnError } from './Errors.ts'
 import { findInPath, runCaptureOrEcho, runInheritChecked } from './Process.ts'
+
+export class InstallError extends Schema.TaggedError<
+  InstallError,
+  { readonly brand: unique symbol }
+>()('InstallError', {
+  message: Schema.String,
+  cause: Schema.optionalKey(Schema.ErrorInstance()),
+}) {
+  static passthroughCause = (message: string) => (cause: Error) =>
+    InstallError.make({ message, cause })
+
+  static fromUnknownCause = (cause: unknown) =>
+    InstallError.make({
+      message: cause instanceof Error ? cause.message : 'Unknown err',
+      cause: cause instanceof Error ? cause : new Error(String(cause)),
+    })
+}
 
 // Install helpers: these only *navigate* the one-time system setup (apt repo,
 // systemd units). Ongoing sing-box upgrades stay external (apt), and the
@@ -63,7 +80,7 @@ export const installSingBox = Effect.gen(function* () {
   ])
   const found = yield* findInPath('sing-box')
   if (Option.isNone(found))
-    return yield* new RpiVpnError({
+    return yield* InstallError.make({
       message: 'sing-box still not in PATH after install',
     })
   const version = yield* runCaptureOrEcho(found.value, ['version'])
@@ -124,7 +141,7 @@ export const installSystemd = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const singBox = yield* findInPath('sing-box')
   if (Option.isNone(singBox))
-    return yield* new RpiVpnError({
+    return yield* InstallError.make({
       message:
         'sing-box not in PATH yet — run `rpi-vpn install sing-box` first',
     })

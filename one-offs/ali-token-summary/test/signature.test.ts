@@ -31,7 +31,7 @@ test('canonicalises parameters in sorted order with the strict unreserved set', 
 it.effect('reproduces the signature from the documented example', () =>
   Effect.gen(function* () {
     expect(
-      yield* Aliyun.sign(
+      yield* Aliyun.signWithMacBase64EncodedFromContext(
         'testsecret',
         'GET',
         Aliyun.canonicalizeQuery(documentedRequest),

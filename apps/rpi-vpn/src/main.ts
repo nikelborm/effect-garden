@@ -4,6 +4,7 @@ import { Argument, Command, Flag } from 'effect/cli'
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
 import * as Option from 'effect/Option'
+import * as Schema from 'effect/Schema'
 
 import {
   ConfigFile,
@@ -19,7 +20,7 @@ import {
   setEnabled,
   stopSingBox,
 } from './Daemon.ts'
-import { RpiVpnError } from './Errors.ts'
+import { formatErrorChain } from './Errors.ts'
 import { installSingBox, installSystemd } from './Install.ts'
 import {
   applyKillSwitch,
@@ -34,6 +35,23 @@ import {
   renderFromRaw,
   updateSubscription,
 } from './Update.ts'
+
+export class CliError extends Schema.TaggedError<
+  CliError,
+  { readonly brand: unique symbol }
+>()('CliError', {
+  message: Schema.String,
+  cause: Schema.optionalKey(Schema.ErrorInstance()),
+}) {
+  static passthroughCause = (message: string) => (cause: Error) =>
+    CliError.make({ message, cause })
+
+  static fromUnknownCause = (cause: unknown) =>
+    CliError.make({
+      message: cause instanceof Error ? cause.message : 'Unknown err',
+      cause: cause instanceof Error ? cause : new Error(String(cause)),
+    })
+}
 
 const pathFlags = () => ({
   config: Flag.String('config').pipe(
@@ -102,7 +120,7 @@ const checkCommand = Command.make('check', pathFlags(), () =>
     const stateDir = yield* StateDir
     const singBox = yield* findInPath('sing-box')
     if (Option.isNone(singBox))
-      return yield* new RpiVpnError({
+      return yield* CliError.make({
         message: 'sing-box not found in PATH — run `rpi-vpn install sing-box`',
       })
     const result = yield* runCaptureOrEcho(singBox.value, [
@@ -111,7 +129,7 @@ const checkCommand = Command.make('check', pathFlags(), () =>
       `${stateDir}/sing-box.json`,
     ])
     if (result.code !== 0)
-      return yield* new RpiVpnError({
+      return yield* CliError.make({
         message: `sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`,
       })
     yield* Console.log(`sing-box check ok (${singBox.value})`)
@@ -129,7 +147,7 @@ const statusCommand = Command.make('status', pathFlags(), () =>
     const stateDir = yield* StateDir
     const fs = yield* FileSystem.FileSystem
     const print = (line: string) => Console.log(line)
-    const config = yield* loadConfig.pipe(Effect.orElseSucceed(() => undefined))
+    const config = yield* Effect.orElseSucceed(loadConfig, () => undefined)
     yield* print(
       `config: ${configFile} ${config !== undefined ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : '(missing/invalid)'}`,
     )
@@ -151,18 +169,20 @@ const statusCommand = Command.make('status', pathFlags(), () =>
     )
     if (config !== undefined)
       yield* print(
-        `tun iface ${config.tunInterface}: ${yield* fs.exists(`/sys/class/net/${config.tunInterface}`).pipe(Effect.map(exists => (exists ? 'present' : 'absent')))}`,
+        `tun iface ${config.tunInterface}: ${yield* Effect.map(fs.exists(`/sys/class/net/${config.tunInterface}`), exists => (exists ? 'present' : 'absent'))}`,
       )
     yield* print(
-      `kill-switch: ${yield* killSwitchIsActive.pipe(Effect.map(active => (active ? 'active marker present' : 'not marked active')))}`,
+      `kill-switch: ${yield* Effect.map(killSwitchIsActive, active => (active ? 'active marker present' : 'not marked active'))}`,
     )
-    const enabled = yield* fs
-      .readFileString(`${stateDir}/enabled`)
-      .pipe(Effect.orElseSucceed(() => '1'))
+    const enabled = yield* Effect.orElseSucceed(
+      fs.readFileString(`${stateDir}/enabled`),
+      () => '1',
+    )
     yield* print(`desired enabled: ${enabled.trim() !== '0'}`)
-    const last = yield* fs
-      .readFileString(`${stateDir}/last-update.json`)
-      .pipe(Effect.orElseSucceed(() => ''))
+    const last = yield* Effect.orElseSucceed(
+      fs.readFileString(`${stateDir}/last-update.json`),
+      () => '',
+    )
     if (last.trim() !== '') yield* print(`last update: ${last.trim()}`)
   }),
 ).pipe(
@@ -176,17 +196,18 @@ const selectCommand = Command.make(
   'select',
   {
     ...pathFlags(),
-    profile: Argument.String('profile').pipe(
-      Argument.withDescription('Profile name exactly as in the subscription'),
+    profile: Argument.withDescription(
+      Argument.String('profile'),
+      'Profile name exactly as in the subscription',
     ),
   },
   Effect.fn(function* (flags) {
     const config = yield* loadConfig
-    const names = parseSubscription(yield* readCachedRaw).map(
-      outbound => outbound.tag,
-    )
+    const names = (yield* Effect.fromResult(
+      parseSubscription(yield* readCachedRaw),
+    )).map(outbound => outbound.tag)
     if (!names.includes(flags.profile))
-      return yield* new RpiVpnError({
+      return yield* CliError.make({
         message: `profile "${flags.profile}" not in cached subscription (available: ${names.join(', ')})`,
       })
     const updated = { ...config, selectedProfile: flags.profile }
@@ -222,7 +243,7 @@ const downCommand = Command.make('down', pathFlags(), () =>
     yield* stopSingBox
     yield* removeKillSwitch
     const fs = yield* FileSystem.FileSystem
-    yield* fs.remove(`${stateDir}/running.hash`).pipe(Effect.ignore)
+    yield* Effect.ignore(fs.remove(`${stateDir}/running.hash`))
     yield* Console.log(
       'vpn desired state: down (sing-box stopped, kill-switch removed)',
     )
@@ -278,14 +299,9 @@ const killSwitchCommand = Command.make('killswitch').pipe(
   ]),
 )
 
-const installSingBoxCommand = Command.make(
-  'sing-box',
-  {},
-  () => installSingBox,
-).pipe(
-  Command.withDescription(
-    'Install sing-box + nftables from the official SagerNet APT repository (sudo, interactive)',
-  ),
+const installSingBoxCommand = Command.withDescription(
+  Command.make('sing-box', {}, () => installSingBox),
+  'Install sing-box + nftables from the official SagerNet APT repository (sudo, interactive)',
 )
 
 const installSystemdCommand = Command.make(
@@ -325,12 +341,12 @@ const root = Command.make('rpi-vpn').pipe(
 )
 
 /** @effect-diagnostics strictEffectProvide:off */
-const program = Command.runWith(root, { version: '0.1.0' })(
-  process.argv.slice(2),
-).pipe(Effect.provide(BunServices.layer))
+const program = Effect.provide(
+  Command.runWith(root, { version: '0.1.0' })(process.argv.slice(2)),
+  BunServices.layer,
+)
 
 Effect.runPromise(program).catch((cause: unknown) => {
-  const message = cause instanceof Error ? cause.message : String(cause)
-  Effect.runSync(Console.error(`rpi-vpn: ${message}`))
+  Effect.runSync(Console.error(`rpi-vpn: ${formatErrorChain(cause)}`))
   process.exit(1)
 })

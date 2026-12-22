@@ -1,17 +1,15 @@
-import * as Data from 'effect/Data'
-
-// Single error type for the whole manager: untagged `Error` values merge in
-// the failure channel and lose all distinction, so every failure is tagged
-// and keeps its underlying cause.
-export class RpiVpnError extends Data.TaggedError('RpiVpnError')<{
-  readonly message: string
-  readonly cause?: unknown
-}> {}
-
-export const toRpiVpnError = (cause: unknown): RpiVpnError =>
-  cause instanceof RpiVpnError
-    ? cause
-    : new RpiVpnError({
-        message: cause instanceof Error ? cause.message : String(cause),
-        cause,
-      })
+// Per-module errors live next to the code that raises them (`ConfigError`
+// in Config.ts, `SubscriptionError` in Subscription.ts, ...). This module
+// only formats a cause chain for CLI/log lines, where printing just the
+// outer message would hide the underlying failure kept in `.cause`.
+export const formatErrorChain = (cause: unknown): string => {
+  const messages: Array<string> = []
+  let current: unknown = cause
+  while (current instanceof Error) {
+    if (messages.at(-1) !== current.message) messages.push(current.message)
+    const next: unknown = current.cause
+    if (next === current) break
+    current = next
+  }
+  return messages.length > 0 ? messages.join(': ') : String(cause)
+}

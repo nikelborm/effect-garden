@@ -6,6 +6,7 @@ import * as Schedule from 'effect/Schedule'
 
 import type { UserConfig } from './Config.ts'
 import { ConfigFile, loadConfig, StateDir } from './Config.ts'
+import { formatErrorChain } from './Errors.ts'
 import {
   applyKillSwitch,
   killSwitchIsActive,
@@ -31,9 +32,10 @@ export const SING_BOX_UNIT = 'rpi-vpn-singbox.service'
 export const isEnabled = Effect.gen(function* () {
   const stateDir = yield* StateDir
   const fs = yield* FileSystem.FileSystem
-  const text = yield* fs
-    .readFileString(`${stateDir}/enabled`)
-    .pipe(Effect.orElseSucceed(() => '1'))
+  const text = yield* Effect.orElseSucceed(
+    fs.readFileString(`${stateDir}/enabled`),
+    () => '1',
+  )
   return text.trim() !== '0'
 })
 
@@ -45,16 +47,18 @@ export const setEnabled = Effect.fn(function* (enabled: boolean) {
 })
 
 const singBoxIsActive = () =>
-  runCaptureOrEcho('systemctl', ['is-active', SING_BOX_UNIT]).pipe(
-    Effect.map(result => result.stdout.trim() === 'active'),
+  Effect.map(
+    runCaptureOrEcho('systemctl', ['is-active', SING_BOX_UNIT]),
+    result => result.stdout.trim() === 'active',
   )
 
 const readHash = Effect.fn(function* (name: string) {
   const stateDir = yield* StateDir
   const fs = yield* FileSystem.FileSystem
-  return (yield* fs
-    .readFileString(`${stateDir}/${name}`)
-    .pipe(Effect.orElseSucceed(() => ''))).trim()
+  return (yield* Effect.orElseSucceed(
+    fs.readFileString(`${stateDir}/${name}`),
+    () => '',
+  )).trim()
 })
 
 export const stopSingBox = Effect.gen(function* () {
@@ -100,23 +104,21 @@ const startSingBox = Effect.fn(function* (
   yield* Effect.logWarning(
     `systemd-run start failed (${started.stderr.trim()}); falling back to a detached spawn (development only)`,
   )
-  yield* Effect.scoped(
-    Effect.gen(function* () {
-      const handle = yield* ChildProcess.make(
-        singBoxPath,
-        ['run', '-c', singBoxConfig],
-        {
-          detached: true,
-          stdout: 'inherit',
-          stderr: 'inherit',
-          cwd: stateDir,
-        },
-      )
-      const fs = yield* FileSystem.FileSystem
-      yield* fs.writeFileString(`${stateDir}/sing-box.pid`, `${handle.pid}\n`)
-      yield* Effect.logInfo(`sing-box detached pid ${handle.pid}`)
-    }),
-  )
+  yield* Effect.gen(function* () {
+    const handle = yield* ChildProcess.make(
+      singBoxPath,
+      ['run', '-c', singBoxConfig],
+      {
+        detached: true,
+        stdout: 'inherit',
+        stderr: 'inherit',
+        cwd: stateDir,
+      },
+    )
+    const fs = yield* FileSystem.FileSystem
+    yield* fs.writeFileString(`${stateDir}/sing-box.pid`, `${handle.pid}\n`)
+    yield* Effect.logInfo(`sing-box detached pid ${handle.pid}`)
+  }).pipe(Effect.scoped)
 })
 
 export const ensureSingBox = Effect.fn(
@@ -168,7 +170,7 @@ export const ensureSingBox = Effect.fn(
     )
   },
   Effect.catch(cause =>
-    Effect.logWarning(`supervision step failed: ${cause.message}`),
+    Effect.logWarning(`supervision step failed: ${formatErrorChain(cause)}`),
   ),
 )
 
@@ -186,7 +188,7 @@ const tickUpdate = Effect.fn(
   },
   Effect.catch(cause =>
     Effect.logWarning(
-      `subscription update failed, keeping last good config: ${cause.message}`,
+      `subscription update failed, keeping last good config: ${formatErrorChain(cause)}`,
     ),
   ),
 )
@@ -200,9 +202,9 @@ export const daemon = Effect.gen(function* () {
   )
   // Re-render from cache first so a leftover tunnel/config comes up fast,
   // then try a fresh fetch (through the tunnel if one is already running).
-  const cached = yield* readCachedRaw.pipe(Effect.option)
+  const cached = yield* Effect.option(readCachedRaw)
   if (cached._tag === 'Some')
-    yield* renderFromRaw(config, cached.value).pipe(Effect.ignore)
+    yield* Effect.ignore(renderFromRaw(config, cached.value))
   yield* ensureSingBox(config)
   const supervisor = Effect.repeat(
     ensureSingBox(config),
@@ -214,14 +216,11 @@ export const daemon = Effect.gen(function* () {
   )
   const supervisorFiber = yield* Effect.forkChild(supervisor)
   const updaterFiber = yield* Effect.forkChild(updater)
-  yield* Effect.all([
-    Fiber.join(supervisorFiber),
-    Fiber.join(updaterFiber),
-  ]).pipe(
-    Effect.onInterrupt(() =>
+  yield* Effect.onInterrupt(
+    Effect.all([Fiber.join(supervisorFiber), Fiber.join(updaterFiber)]),
+    () =>
       Effect.logInfo(
         'manager stopping; sing-box transient service and kill-switch intentionally left running',
       ),
-    ),
   )
 })

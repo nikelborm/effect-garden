@@ -99,7 +99,7 @@ export const layerHttp = Effect.gen(function* () {
     const canonicalQuery = canonicalizeQuery(payload)
 
     const signature = yield* Effect.mapError(
-      signWithMac(
+      signWithMacBase64Encoded(
         Redacted.value(credentials.accessKeySecret),
         'GET',
         canonicalQuery,
@@ -274,20 +274,32 @@ export const canonicalizeQuery = (parameters: Record<string, string>): string =>
 
 const encoder = new TextEncoder()
 
-const signWithMac =
-  (secret: string, method: string, canonicalQuery: string) =>
+const signWithStrings =
+  (algo: Mac.Algorithm, config: { key: string; data: string }) =>
   (mac: Mac.Mac['Service']) =>
-    Mac.key(Mac.hmacSha1, encoder.encode(`${secret}&`)).pipe(
-      Effect.flatMap(key =>
-        mac.sign(
-          key,
-          encoder.encode(
-            `${method}&${alibabaEncodeURIComponent('/')}&${alibabaEncodeURIComponent(canonicalQuery)}`,
-          ),
-        ),
-      ),
-      Effect.map(Base64.encode),
+    Effect.flatMap(Mac.key(algo, encoder.encode(config.key)), key =>
+      mac.sign(key, encoder.encode(config.data)),
     )
 
+const signWithMacBase64Encoded = (
+  secret: string,
+  method: string,
+  canonicalQuery: string,
+) =>
+  flow(
+    signWithStrings(Mac.hmacSha1, {
+      key: `${secret}&`,
+      data: [
+        method,
+        alibabaEncodeURIComponent('/'),
+        alibabaEncodeURIComponent(canonicalQuery),
+      ].join(`&`),
+    }),
+    Effect.map(Base64.encode),
+  )
+
 /** Signature Version 1.0: sign `METHOD&/&<canonical query>` with `secret&`. */
-export const sign = flow(signWithMac, sign => Mac.Mac.use(sign))
+export const signWithMacBase64EncodedFromContext = flow(
+  signWithMacBase64Encoded,
+  sign => Mac.Mac.use(sign),
+)
