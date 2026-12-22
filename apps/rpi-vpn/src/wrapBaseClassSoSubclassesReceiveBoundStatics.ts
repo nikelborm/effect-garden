@@ -1,9 +1,12 @@
 import * as EArray from 'effect/Array'
+import * as Filter from 'effect/Filter'
 import { flow, pipe } from 'effect/Function'
 import * as Iterable from 'effect/Iterable'
 import * as Option from 'effect/Option'
 import * as Predicate from 'effect/Predicate'
-import * as Result from 'effect/Result'
+import * as Tuple from 'effect/Tuple'
+
+// TODO: `rebind` in `class extends magic() { static { this.rebind() } }`
 
 // Stage 1 happens once, when the class factory wraps its freshly created class.
 // Stage 2 happens on every relevant static-method lookup through the Proxy.
@@ -22,18 +25,7 @@ export function wrapBaseClassSoSubclassesReceiveBoundStatics<
   const propertyKeysOfStaticMethodsToBind = new Set<PropertyKey>(
     Iterable.filterMap(
       iterableOverOwnKeysOfClassesInPrototypeChain(RealBaseClass),
-      ([
-        classInPrototypeChain,
-        currentPropertyKey,
-        currentPropertyDescriptor = Object.getOwnPropertyDescriptor(
-          classInPrototypeChain,
-          currentPropertyKey,
-        ),
-      ]) =>
-        currentPropertyKey !== 'prototype' &&
-        typeof currentPropertyDescriptor?.value === 'function'
-          ? Result.succeed(currentPropertyKey)
-          : Result.failVoid,
+      FilterPropertyKeysStoringFunctions,
     ),
   )
 
@@ -51,11 +43,7 @@ export function wrapBaseClassSoSubclassesReceiveBoundStatics<
         Object.getOwnPropertyDescriptor(classToInspect, propertyKeyToFind),
       ),
       Iterable.findFirst(Predicate.isNotUndefined),
-      Option.filterMap(propertyDescriptorOnClassToInspect =>
-        typeof propertyDescriptorOnClassToInspect.value === 'function'
-          ? Result.succeed(propertyDescriptorOnClassToInspect.value)
-          : Result.failVoid,
-      ),
+      Option.filterMap(BoundStaticMethodFunctionFilter),
       Option.getOrUndefined,
     )
 
@@ -109,16 +97,16 @@ export function wrapBaseClassSoSubclassesReceiveBoundStatics<
     subclassesWhoseStaticsWereAlreadyPrepared.add(subclassBeingInstantiated)
 
     for (const propertyKeyToPrepare of propertyKeysOfStaticMethodsToBind) {
-      const originalStaticMethodFunction:
-        | BoundStaticMethodFunction
-        | undefined = findOriginalStaticMethodFunction(propertyKeyToPrepare)
+      const originalStaticMethodFunction =
+        findOriginalStaticMethodFunction(propertyKeyToPrepare)
 
-      if (originalStaticMethodFunction !== undefined)
-        getOrCreateBoundStaticMethod(
-          subclassBeingInstantiated,
-          propertyKeyToPrepare,
-          originalStaticMethodFunction,
-        )
+      if (originalStaticMethodFunction === undefined) continue
+
+      getOrCreateBoundStaticMethod(
+        subclassBeingInstantiated,
+        propertyKeyToPrepare,
+        originalStaticMethodFunction,
+      )
     }
   }
 
@@ -140,16 +128,16 @@ export function wrapBaseClassSoSubclassesReceiveBoundStatics<
   let baseClassProxyWithBoundStatics: BaseClassType
   baseClassProxyWithBoundStatics = new Proxy(RealBaseClass, {
     get(targetClass, propertyKey, receiver) {
-      const originalStaticMethodFunction:
-        | BoundStaticMethodFunction
-        | false
-        | undefined =
-        propertyKeysOfStaticMethodsToBind.has(propertyKey) &&
-        findOriginalStaticMethodFunction(propertyKey)
-
-      if (typeof originalStaticMethodFunction !== 'object')
+      if (!propertyKeysOfStaticMethodsToBind.has(propertyKey))
         return Reflect.get(targetClass, propertyKey, receiver)
 
+      const originalStaticMethodFunction =
+        findOriginalStaticMethodFunction(propertyKey)
+
+      if (originalStaticMethodFunction === undefined)
+        return Reflect.get(targetClass, propertyKey, receiver)
+
+      // TODO: why??
       const receiverClassToBindTo: object =
         receiver === baseClassProxyWithBoundStatics || receiver === targetClass
           ? targetClass
@@ -193,17 +181,38 @@ type BoundStaticMethodFunction = (
   ...argumentListForStaticMethod: Array<any>
 ) => any
 
+const BoundStaticMethodFunctionFilter = Filter.map(
+  Filter.fromPredicate(
+    (propertyDescriptorOnClassToInspect: PropertyDescriptor) =>
+      typeof propertyDescriptorOnClassToInspect.value === 'function',
+  ),
+  (e): BoundStaticMethodFunction => e.value,
+)
+
+const FilterPropertyKeysStoringFunctions = Filter.map(
+  Filter.fromPredicate(
+    ([classInPrototypeChain, currentPropertyKey]: ClassAndKeyTuple) =>
+      typeof Object.getOwnPropertyDescriptor(
+        classInPrototypeChain,
+        currentPropertyKey,
+      )?.value === 'function',
+  ),
+  Tuple.get(1),
+)
+
 const iterableOverOwnKeysOfClassesInPrototypeChain = flow(
   prototypeChainExceptFunctionOf,
   Iterable.flatMap(klass =>
     pipe(
       Reflect.ownKeys(klass),
-      EArray.map(key => [klass, key] as const),
+      EArray.map((key): ClassAndKeyTuple => [klass, key]),
     ),
   ),
 )
 
-function* prototypeChainExceptFunctionOf(base: any) {
+type ClassAndKeyTuple = readonly [AnyClassConstructor, string | symbol]
+
+function* prototypeChainExceptFunctionOf(base: AnyClassConstructor | null) {
   let classInPrototypeChain: AnyClassConstructor | null = base
   while (
     classInPrototypeChain !== null &&
