@@ -119,11 +119,8 @@ const checkCommand = Command.make(
     const singBox = yield* findInPath('sing-box')
     if (Option.isNone(singBox))
       return yield* CliError.fromMessage`sing-box not found in PATH — run \`rpi-vpn install sing-box\``
-    const result = yield* runCaptureOrEcho(singBox.value, [
-      'check',
-      '-c',
-      `${stateDir}/sing-box.json`,
-    ])
+    const result =
+      yield* runCaptureOrEcho`${singBox.value} check -c ${stateDir}/sing-box.json`
     if (result.code !== 0)
       return yield* CliError.fromMessage`sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`
     yield* Console.log(`sing-box check ok (${singBox.value})`)
@@ -151,15 +148,12 @@ const statusCommand = Command.make(
     const singBox = yield* findInPath('sing-box')
     if (Option.isNone(singBox)) yield* print('sing-box: NOT FOUND in PATH')
     else {
-      const version = yield* runCaptureOrEcho(singBox.value, ['version'])
+      const version = yield* runCaptureOrEcho`${singBox.value} version`
       yield* print(
         `sing-box: ${singBox.value} — ${version.stdout.split('\n')[0] ?? ''}`,
       )
     }
-    const unit = yield* runCaptureOrEcho('systemctl', [
-      'is-active',
-      SING_BOX_UNIT,
-    ])
+    const unit = yield* runCaptureOrEcho`systemctl is-active ${SING_BOX_UNIT}`
     yield* print(
       `sing-box unit (${SING_BOX_UNIT}): ${unit.stdout.trim() || 'unknown'}`,
     )

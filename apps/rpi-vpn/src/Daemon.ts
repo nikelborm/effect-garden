@@ -49,7 +49,7 @@ export const setEnabled = Effect.fn(function* (enabled: boolean) {
 
 const singBoxIsActive = () =>
   Effect.map(
-    runCaptureOrEcho('systemctl', ['is-active', SING_BOX_UNIT]),
+    runCaptureOrEcho`systemctl is-active ${SING_BOX_UNIT}`,
     result => result.stdout.trim() === 'active',
   )
 
@@ -63,10 +63,10 @@ const readHash = Effect.fn(function* (name: string) {
 })
 
 export const stopSingBox = Effect.gen(function* () {
-  const stopped = yield* runCaptureOrEcho('systemctl', ['stop', SING_BOX_UNIT])
+  const stopped = yield* runCaptureOrEcho`systemctl stop ${SING_BOX_UNIT}`
   if (stopped.code !== 0) {
     const pid = yield* readHash('sing-box.pid')
-    if (pid !== '') yield* runCaptureOrEcho('kill', [pid])
+    if (pid !== '') yield* runCaptureOrEcho`kill ${pid}`
   }
   yield* Effect.logInfo('sing-box stopped')
 })
@@ -81,41 +81,30 @@ const startSingBox = Effect.fn(function* (
     'CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE CAP_SYS_PTRACE CAP_DAC_READ_SEARCH'
   const uid = yield* singBoxUid(config)
   const properties: Array<string> = [
-    '--property=Restart=on-failure',
-    '--property=RestartSec=5s',
-    `--property=WorkingDirectory=${stateDir}`,
-    `--property=AmbientCapabilities=${caps}`,
-    `--property=CapabilityBoundingSet=${caps}`,
+    'Restart=on-failure',
+    'RestartSec=5s',
+    `WorkingDirectory=${stateDir}`,
+    `AmbientCapabilities=${caps}`,
+    `CapabilityBoundingSet=${caps}`,
   ]
   if (config.singBoxUser !== '' && uid !== undefined)
-    properties.push(`--property=User=${config.singBoxUser}`)
+    properties.push(`User=${config.singBoxUser}`)
+  const propertyArgs = properties.flatMap(property => ['--property', property])
   // Mirror the SagerNet package unit's ExecStart shape: global flags, then `run`.
   const command = [singBoxPath, '-D', stateDir, '-c', singBoxConfig, 'run']
-  const started = yield* runCaptureOrEcho('systemd-run', [
-    `--unit=${SING_BOX_UNIT}`,
-    '--collect',
-    '--no-block',
-    ...properties.flatMap(property => [
-      '--property',
-      property.slice('--property='.length),
-    ]),
-    ...command,
-  ])
+  const started =
+    yield* runCaptureOrEcho`systemd-run --unit=${SING_BOX_UNIT} --collect --no-block ${propertyArgs} ${command}`
   if (started.code === 0) return
   yield* Effect.logWarning(
     `systemd-run start failed (${started.stderr.trim()}); falling back to a detached spawn (development only)`,
   )
   yield* Effect.gen(function* () {
-    const handle = yield* ChildProcess.make(
-      singBoxPath,
-      ['run', '-c', singBoxConfig],
-      {
-        detached: true,
-        stdout: 'inherit',
-        stderr: 'inherit',
-        cwd: stateDir,
-      },
-    )
+    const handle = yield* ChildProcess.make({
+      detached: true,
+      stdout: 'inherit',
+      stderr: 'inherit',
+      cwd: stateDir,
+    })`${singBoxPath} run -c ${singBoxConfig}`
     const fs = yield* FileSystem.FileSystem
     yield* fs.writeFileString(`${stateDir}/sing-box.pid`, `${handle.pid}\n`)
     yield* Effect.logInfo(`sing-box detached pid ${handle.pid}`)
@@ -142,11 +131,8 @@ export const ensureSingBox = Effect.fn(
       yield* Effect.logWarning('no rendered config yet — run `rpi-vpn update`')
       return
     }
-    const checked = yield* runCapture(singBox.value, [
-      'check',
-      '-c',
-      `${stateDir}/sing-box.json`,
-    ])
+    const checked =
+      yield* runCapture`${singBox.value} check -c ${stateDir}/sing-box.json`
     if (checked.code !== 0) {
       yield* Effect.logWarning(
         `sing-box check failed, keeping previous state: ${checked.stderr.trim()}`,

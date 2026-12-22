@@ -63,12 +63,11 @@ const writeSecretFile = Effect.fn(function* (name: string, content: string) {
   const fs = yield* FileSystem.FileSystem
   yield* fs.makeDirectory(stateDir, { recursive: true })
   const file = `${stateDir}/${name}`
-  yield* fs.writeFileString(file, content)
-  // Rendered config and cached subscription contain credentials: owner-only.
-  yield* runCaptureOrEcho('chmod', ['600', file])
+  // Rendered config and cached subscription contain credentials. `mode`
+  // applies on creation only, so the file is never briefly world-readable.
+  yield* fs.writeFileString(file, content, { mode: 0o640 })
   // The sing-box child runs as the `sing-box` user; hand it the config.
-  yield* runCaptureOrEcho('chown', ['sing-box:sing-box', file])
-  yield* runCaptureOrEcho('chmod', ['640', file])
+  yield* runCaptureOrEcho`chown sing-box:sing-box ${file}`
 })
 
 // HttpClientError messages embed the full subscription URL, whose path

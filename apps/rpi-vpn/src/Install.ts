@@ -28,48 +28,23 @@ export const installSingBox = Effect.gen(function* () {
   yield* Effect.logInfo(
     'installing sing-box from the official SagerNet APT repository (sudo, interactive)',
   )
-  yield* runInheritChecked('sudo', ['mkdir', '-p', '/etc/apt/keyrings'])
-  yield* runInheritChecked('sudo', [
-    'curl',
-    '-fsSL',
-    'https://sing-box.app/gpg.key',
-    '-o',
-    '/etc/apt/keyrings/sagernet.asc',
-  ])
-  yield* runInheritChecked('sudo', [
-    'chmod',
-    'a+r',
-    '/etc/apt/keyrings/sagernet.asc',
-  ])
+  yield* runInheritChecked`sudo mkdir -p /etc/apt/keyrings`
+  yield* runInheritChecked`sudo curl -fsSL https://sing-box.app/gpg.key -o /etc/apt/keyrings/sagernet.asc`
+  yield* runInheritChecked`sudo chmod a+r /etc/apt/keyrings/sagernet.asc`
   const sourcesTmp = yield* fs.makeTempFileScoped({
     prefix: 'rpi-vpn-sagernet-',
     suffix: '.sources',
   })
   yield* fs.writeFileString(sourcesTmp, SAGERNET_SOURCES)
-  yield* runInheritChecked('sudo', [
-    'cp',
-    sourcesTmp,
-    '/etc/apt/sources.list.d/sagernet.sources',
-  ])
-  yield* runInheritChecked('sudo', ['apt-get', 'update'])
-  yield* runInheritChecked('sudo', [
-    'apt-get',
-    'install',
-    '-y',
-    'sing-box',
-    'nftables',
-  ])
+  yield* runInheritChecked`sudo cp ${sourcesTmp} /etc/apt/sources.list.d/sagernet.sources`
+  yield* runInheritChecked`sudo apt-get update`
+  yield* runInheritChecked`sudo apt-get install -y sing-box nftables`
   // The stock unit reads /etc/sing-box/config.json; ours is manager-owned.
-  yield* runCaptureOrEcho('sudo', [
-    'systemctl',
-    'disable',
-    '--now',
-    'sing-box.service',
-  ])
+  yield* runCaptureOrEcho`sudo systemctl disable --now sing-box.service`
   const found = yield* findInPath('sing-box')
   if (Option.isNone(found))
     return yield* InstallError.fromMessage`sing-box still not in PATH after install`
-  const version = yield* runCaptureOrEcho(found.value, ['version'])
+  const version = yield* runCaptureOrEcho`${found.value} version`
   yield* Effect.logInfo(`sing-box installed: ${version.stdout.split('\n')[0]}`)
 }).pipe(Effect.scoped)
 
@@ -129,7 +104,7 @@ export const installSystemd = Effect.gen(function* () {
   if (Option.isNone(singBox))
     return yield* InstallError.fromMessage`sing-box not in PATH yet — run \`rpi-vpn install sing-box\` first`
   yield* Effect.logInfo('installing systemd units (sudo, interactive)')
-  yield* runInheritChecked('sudo', ['mkdir', '-p', '/etc/rpi-vpn', stateDir])
+  yield* runInheritChecked`sudo mkdir -p /etc/rpi-vpn ${stateDir}`
   if (configFile === '/etc/rpi-vpn/config.json') {
     if (!(yield* fs.exists(configFile))) {
       const example = yield* fs.readFileString(
@@ -140,15 +115,15 @@ export const installSystemd = Effect.gen(function* () {
         suffix: '.json',
       })
       yield* fs.writeFileString(configTmp, example)
-      yield* runInheritChecked('sudo', ['cp', configTmp, configFile])
+      yield* runInheritChecked`sudo cp ${configTmp} ${configFile}`
       yield* Effect.logInfo(
         `installed default config to ${configFile} — review it before first start`,
       )
     } else yield* Effect.logInfo(`keeping existing config ${configFile}`)
   }
-  const uid = yield* runCaptureOrEcho('id', ['-u', 'sing-box'])
+  const uid = yield* runCaptureOrEcho`id -u sing-box`
   if (uid.code === 0)
-    yield* runInheritChecked('sudo', ['chown', 'sing-box:sing-box', stateDir])
+    yield* runInheritChecked`sudo chown sing-box:sing-box ${stateDir}`
   const managerTmp = yield* fs.makeTempFileScoped({
     prefix: 'rpi-vpn-manager-',
     suffix: '.service',
@@ -159,22 +134,10 @@ export const installSystemd = Effect.gen(function* () {
   })
   yield* fs.writeFileString(managerTmp, yield* managerUnit)
   yield* fs.writeFileString(killSwitchTmp, yield* killSwitchUnit)
-  yield* runInheritChecked('sudo', [
-    'cp',
-    managerTmp,
-    '/etc/systemd/system/rpi-vpn.service',
-  ])
-  yield* runInheritChecked('sudo', [
-    'cp',
-    killSwitchTmp,
-    '/etc/systemd/system/rpi-vpn-killswitch.service',
-  ])
-  yield* runInheritChecked('sudo', ['systemctl', 'daemon-reload'])
-  yield* runInheritChecked('sudo', [
-    'systemctl',
-    'enable',
-    'rpi-vpn-killswitch.service',
-  ])
+  yield* runInheritChecked`sudo cp ${managerTmp} /etc/systemd/system/rpi-vpn.service`
+  yield* runInheritChecked`sudo cp ${killSwitchTmp} /etc/systemd/system/rpi-vpn-killswitch.service`
+  yield* runInheritChecked`sudo systemctl daemon-reload`
+  yield* runInheritChecked`sudo systemctl enable rpi-vpn-killswitch.service`
   const urlFile = `${stateDir}/subscription.url`
   if (yield* fs.exists(urlFile))
     yield* Effect.logInfo(

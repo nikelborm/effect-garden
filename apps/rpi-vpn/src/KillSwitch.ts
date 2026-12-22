@@ -89,7 +89,7 @@ export const renderKillSwitch = (
 
 export const singBoxUid = Effect.fn(function* (config: UserConfig) {
   if (config.singBoxUser === '') return 0
-  const result = yield* runCaptureOrEcho('id', ['-u', config.singBoxUser])
+  const result = yield* runCaptureOrEcho`id -u ${config.singBoxUser}`
   const uid = Number(result.stdout.trim())
   return result.code === 0 && Number.isInteger(uid) ? uid : undefined
 })
@@ -113,11 +113,11 @@ export const applyKillSwitch = Effect.fn(function* (
   yield* fs.makeDirectory(stateDir, { recursive: true })
   yield* fs.writeFileString(file, script)
   // Replace the whole table atomically-ish: delete (may not exist), then load.
-  yield* runCaptureOrEcho('nft', ['delete', 'table', 'inet', 'rpi_vpn'])
-  const check = yield* runCapture('nft', ['-c', '-f', file])
+  yield* runCaptureOrEcho`nft delete table inet rpi_vpn`
+  const check = yield* runCapture`nft -c -f ${file}`
   if (check.code !== 0)
     return yield* KillSwitchError.fromMessage`nft check failed: ${check.stderr.trim()}`
-  const applied = yield* runCapture('nft', ['-f', file])
+  const applied = yield* runCapture`nft -f ${file}`
   if (applied.code !== 0)
     return yield* KillSwitchError.fromMessage`nft apply failed: ${applied.stderr.trim()}`
   yield* fs.writeFileString(activeHashFile, `${hash}\n`)
@@ -128,12 +128,7 @@ export const applyKillSwitch = Effect.fn(function* (
 export const removeKillSwitch = Effect.gen(function* () {
   const stateDir = yield* StateDir
   const fs = yield* FileSystem.FileSystem
-  const result = yield* runCapture('nft', [
-    'delete',
-    'table',
-    'inet',
-    'rpi_vpn',
-  ])
+  const result = yield* runCapture`nft delete table inet rpi_vpn`
   if (result.code !== 0)
     yield* Effect.logWarning(
       `nft delete table exited ${result.code}: ${result.stderr.trim()}`,
