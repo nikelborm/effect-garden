@@ -3,6 +3,7 @@ import * as Console from 'effect/Console'
 import { Argument, Command, Flag } from 'effect/cli'
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
+import * as EFunction from 'effect/Function'
 import * as Option from 'effect/Option'
 
 import { loadConfig, resolvePaths, saveConfig, stateFile } from './Config.ts'
@@ -53,19 +54,20 @@ const pathsOf = (flags: {
     stateDir: Option.getOrUndefined(flags.stateDir),
   })
 
-const daemonCommand = Command.make('daemon', {}, () =>
-  Effect.gen(function* () {
-    const paths = yield* resolvePaths({})
-    return yield* daemon(paths)
-  }),
+const daemonCommand = Command.make(
+  'daemon',
+  {},
+  EFunction.flow(() => resolvePaths({}), Effect.flatMap(daemon)),
 ).pipe(
   Command.withDescription(
     'Run the manager daemon (systemd entrypoint; supervises sing-box, daily cron updates)',
   ),
 )
 
-const updateCommand = Command.make('update', pathFlags(), flags =>
-  Effect.gen(function* () {
+const updateCommand = Command.make(
+  'update',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     const paths = yield* pathsOf(flags)
     const config = yield* loadConfig(paths)
     const result = yield* updateSubscription(paths, config, true)
@@ -80,8 +82,10 @@ const updateCommand = Command.make('update', pathFlags(), flags =>
   ),
 )
 
-const renderCommand = Command.make('render', pathFlags(), flags =>
-  Effect.gen(function* () {
+const renderCommand = Command.make(
+  'render',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     const paths = yield* pathsOf(flags)
     const config = yield* loadConfig(paths)
     const result = yield* renderFromRaw(
@@ -99,8 +103,10 @@ const renderCommand = Command.make('render', pathFlags(), flags =>
   ),
 )
 
-const checkCommand = Command.make('check', pathFlags(), flags =>
-  Effect.gen(function* () {
+const checkCommand = Command.make(
+  'check',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     const paths = yield* pathsOf(flags)
     const singBox = yield* findInPath('sing-box')
     if (Option.isNone(singBox))
@@ -124,8 +130,10 @@ const checkCommand = Command.make('check', pathFlags(), flags =>
   ),
 )
 
-const statusCommand = Command.make('status', pathFlags(), flags =>
-  Effect.gen(function* () {
+const statusCommand = Command.make(
+  'status',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     const paths = yield* pathsOf(flags)
     const fs = yield* FileSystem.FileSystem
     const print = (line: string) => Console.log(line)
@@ -181,30 +189,31 @@ const selectCommand = Command.make(
       Argument.withDescription('Profile name exactly as in the subscription'),
     ),
   },
-  flags =>
-    Effect.gen(function* () {
-      const paths = yield* pathsOf(flags)
-      const config = yield* loadConfig(paths)
-      const names = parseSubscription(yield* readCachedRaw(paths)).map(
-        outbound => outbound.tag,
-      )
-      if (!names.includes(flags.profile))
-        return yield* new RpiVpnError({
-          message: `profile "${flags.profile}" not in cached subscription (available: ${names.join(', ')})`,
-        })
-      const updated = { ...config, selectedProfile: flags.profile }
-      yield* saveConfig(paths, updated)
-      yield* renderFromRaw(paths, updated, yield* readCachedRaw(paths))
-      yield* Console.log(
-        `selected profile: ${flags.profile} (daemon will restart sing-box with the new config)`,
-      )
-    }),
+  Effect.fn(function* (flags) {
+    const paths = yield* pathsOf(flags)
+    const config = yield* loadConfig(paths)
+    const names = parseSubscription(yield* readCachedRaw(paths)).map(
+      outbound => outbound.tag,
+    )
+    if (!names.includes(flags.profile))
+      return yield* new RpiVpnError({
+        message: `profile "${flags.profile}" not in cached subscription (available: ${names.join(', ')})`,
+      })
+    const updated = { ...config, selectedProfile: flags.profile }
+    yield* saveConfig(paths, updated)
+    yield* renderFromRaw(paths, updated, yield* readCachedRaw(paths))
+    yield* Console.log(
+      `selected profile: ${flags.profile} (daemon will restart sing-box with the new config)`,
+    )
+  }),
 ).pipe(
   Command.withDescription('Choose the default proxy profile and re-render'),
 )
 
-const upCommand = Command.make('up', pathFlags(), flags =>
-  Effect.gen(function* () {
+const upCommand = Command.make(
+  'up',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     const paths = yield* pathsOf(flags)
     const config = yield* loadConfig(paths)
     yield* setEnabled(paths, true)
@@ -217,8 +226,10 @@ const upCommand = Command.make('up', pathFlags(), flags =>
   ),
 )
 
-const downCommand = Command.make('down', pathFlags(), flags =>
-  Effect.gen(function* () {
+const downCommand = Command.make(
+  'down',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     const paths = yield* pathsOf(flags)
     yield* setEnabled(paths, false)
     yield* stopSingBox(paths)
@@ -235,8 +246,10 @@ const downCommand = Command.make('down', pathFlags(), flags =>
   ),
 )
 
-const killSwitchApply = Command.make('apply', pathFlags(), flags =>
-  Effect.gen(function* () {
+const killSwitchApply = Command.make(
+  'apply',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     const paths = yield* pathsOf(flags)
     const config = yield* loadConfig(paths)
     yield* applyKillSwitch(paths, config, yield* desiredOutbounds(paths))
@@ -248,8 +261,10 @@ const killSwitchApply = Command.make('apply', pathFlags(), flags =>
   ),
 )
 
-const killSwitchApplyBoot = Command.make('apply-boot', pathFlags(), flags =>
-  Effect.gen(function* () {
+const killSwitchApplyBoot = Command.make(
+  'apply-boot',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     const paths = yield* pathsOf(flags)
     const config = yield* loadConfig(paths)
     yield* applyKillSwitch(paths, config, yield* desiredOutbounds(paths))
@@ -260,8 +275,10 @@ const killSwitchApplyBoot = Command.make('apply-boot', pathFlags(), flags =>
   ),
 )
 
-const killSwitchRemove = Command.make('remove', pathFlags(), flags =>
-  Effect.gen(function* () {
+const killSwitchRemove = Command.make(
+  'remove',
+  pathFlags(),
+  Effect.fn(function* (flags) {
     yield* removeKillSwitch(yield* pathsOf(flags))
     yield* Console.log('kill-switch removed')
   }),
@@ -286,11 +303,10 @@ const installSingBoxCommand = Command.make(
   ),
 )
 
-const installSystemdCommand = Command.make('systemd', pathFlags(), flags =>
-  Effect.gen(function* () {
-    const paths = yield* pathsOf(flags)
-    return yield* installSystemd(paths)
-  }),
+const installSystemdCommand = Command.make(
+  'systemd',
+  pathFlags(),
+  EFunction.flow(pathsOf, Effect.flatMap(installSystemd)),
 ).pipe(
   Command.withDescription(
     'Install manager + boot kill-switch systemd units (sudo, interactive)',

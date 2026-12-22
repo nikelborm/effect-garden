@@ -70,61 +70,61 @@ export interface Paths {
 // already runs inside a gen/handler.
 export const projectDir = (): string => `${import.meta.dir}/..`
 
-export const resolvePaths = (overrides: {
+export const resolvePaths = Effect.fn(function* (overrides: {
   readonly config?: string | undefined
   readonly stateDir?: string | undefined
-}) =>
-  Effect.gen(function* () {
-    const isRoot = process.getuid?.() === 0
-    const home = yield* Config.String('HOME').pipe(Config.withDefault('/root'))
-    const configEnv = yield* Config.String('RPI_VPN_CONFIG').pipe(Config.option)
-    const stateDirEnv = yield* Config.String('RPI_VPN_STATE_DIR').pipe(
-      Config.option,
-    )
-    const configFile =
-      overrides.config ??
-      Option.getOrUndefined(configEnv) ??
-      (isRoot
-        ? '/etc/rpi-vpn/config.json'
-        : `${home}/.config/rpi-vpn/config.json`)
-    const stateDir =
-      overrides.stateDir ??
-      Option.getOrUndefined(stateDirEnv) ??
-      (isRoot ? '/var/lib/rpi-vpn' : `${home}/.local/state/rpi-vpn`)
-    return { configFile, stateDir, projectDir: projectDir() }
-  })
+}) {
+  const isRoot = process.getuid?.() === 0
+  const home = yield* Config.String('HOME').pipe(Config.withDefault('/root'))
+  const configEnv = yield* Config.String('RPI_VPN_CONFIG').pipe(Config.option)
+  const stateDirEnv = yield* Config.String('RPI_VPN_STATE_DIR').pipe(
+    Config.option,
+  )
+  const configFile =
+    overrides.config ??
+    Option.getOrUndefined(configEnv) ??
+    (isRoot
+      ? '/etc/rpi-vpn/config.json'
+      : `${home}/.config/rpi-vpn/config.json`)
+  const stateDir =
+    overrides.stateDir ??
+    Option.getOrUndefined(stateDirEnv) ??
+    (isRoot ? '/var/lib/rpi-vpn' : `${home}/.local/state/rpi-vpn`)
+  return { configFile, stateDir, projectDir: projectDir() }
+})
 
-export const loadConfig = (paths: Paths) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const text = yield* fs.readFileString(paths.configFile)
-    return yield* Schema.decodeEffect(Schema.fromJsonString(UserConfig))(
-      text,
-    ).pipe(
-      Effect.mapError(
-        cause =>
-          new RpiVpnError({
-            message: `config ${paths.configFile} is not valid JSON or does not match the schema: ${cause.message}`,
-            cause,
-          }),
-      ),
-    )
-  })
+export const loadConfig = Effect.fn(function* (paths: Paths) {
+  const fs = yield* FileSystem.FileSystem
+  const text = yield* fs.readFileString(paths.configFile)
+  return yield* Schema.decodeEffect(Schema.fromJsonString(UserConfig))(
+    text,
+  ).pipe(
+    Effect.mapError(
+      cause =>
+        new RpiVpnError({
+          message: `config ${paths.configFile} is not valid JSON or does not match the schema: ${cause.message}`,
+          cause,
+        }),
+    ),
+  )
+})
 
-export const saveConfig = (paths: Paths, config: UserConfig) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    yield* fs.makeDirectory(path.dirname(paths.configFile), {
-      recursive: true,
-    })
-    const tmp = `${paths.configFile}.tmp`
-    const encoded = yield* Schema.encodeEffect(
-      Schema.fromJsonString(UserConfig, { space: 2 }),
-    )(config).pipe(Effect.mapError(cause => toRpiVpnError(cause)))
-    yield* fs.writeFileString(tmp, `${encoded}\n`)
-    yield* fs.rename(tmp, paths.configFile)
+export const saveConfig = Effect.fn(function* (
+  paths: Paths,
+  config: UserConfig,
+) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  yield* fs.makeDirectory(path.dirname(paths.configFile), {
+    recursive: true,
   })
+  const tmp = `${paths.configFile}.tmp`
+  const encoded = yield* Schema.encodeEffect(
+    Schema.fromJsonString(UserConfig, { space: 2 }),
+  )(config).pipe(Effect.mapError(cause => toRpiVpnError(cause)))
+  yield* fs.writeFileString(tmp, `${encoded}\n`)
+  yield* fs.rename(tmp, paths.configFile)
+})
 
 export const stateFile = (paths: Paths, name: string): string =>
   `${paths.stateDir}/${name}`

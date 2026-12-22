@@ -104,77 +104,75 @@ ExecStart=${process.execPath} run ${paths.projectDir}/src/main.ts killswitch app
 WantedBy=multi-user.target
 `
 
-export const installSystemd = (paths: Paths) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const singBox = yield* findInPath('sing-box')
-    if (Option.isNone(singBox))
-      return yield* new RpiVpnError({
-        message:
-          'sing-box not in PATH yet — run `rpi-vpn install sing-box` first',
-      })
-    yield* Effect.logInfo('installing systemd units (sudo, interactive)')
+export const installSystemd = Effect.fn(function* (paths: Paths) {
+  const fs = yield* FileSystem.FileSystem
+  const singBox = yield* findInPath('sing-box')
+  if (Option.isNone(singBox))
+    return yield* new RpiVpnError({
+      message:
+        'sing-box not in PATH yet — run `rpi-vpn install sing-box` first',
+    })
+  yield* Effect.logInfo('installing systemd units (sudo, interactive)')
+  yield* runInheritChecked('sudo', [
+    'mkdir',
+    '-p',
+    '/etc/rpi-vpn',
+    paths.stateDir,
+  ])
+  if (paths.configFile === '/etc/rpi-vpn/config.json') {
+    if (!(yield* fs.exists(paths.configFile))) {
+      const example = yield* fs.readFileString(
+        `${paths.projectDir}/config.example.json`,
+      )
+      yield* fs.writeFileString('/tmp/rpi-vpn-config.json', example)
+      yield* runInheritChecked('sudo', [
+        'cp',
+        '/tmp/rpi-vpn-config.json',
+        paths.configFile,
+      ])
+      yield* Effect.logInfo(
+        `installed default config to ${paths.configFile} — review it before first start`,
+      )
+    } else yield* Effect.logInfo(`keeping existing config ${paths.configFile}`)
+  }
+  const uid = yield* runCaptureOrEcho('id', ['-u', 'sing-box'])
+  if (uid.code === 0)
     yield* runInheritChecked('sudo', [
-      'mkdir',
-      '-p',
-      '/etc/rpi-vpn',
+      'chown',
+      'sing-box:sing-box',
       paths.stateDir,
     ])
-    if (paths.configFile === '/etc/rpi-vpn/config.json') {
-      if (!(yield* fs.exists(paths.configFile))) {
-        const example = yield* fs.readFileString(
-          `${paths.projectDir}/config.example.json`,
-        )
-        yield* fs.writeFileString('/tmp/rpi-vpn-config.json', example)
-        yield* runInheritChecked('sudo', [
-          'cp',
-          '/tmp/rpi-vpn-config.json',
-          paths.configFile,
-        ])
-        yield* Effect.logInfo(
-          `installed default config to ${paths.configFile} — review it before first start`,
-        )
-      } else
-        yield* Effect.logInfo(`keeping existing config ${paths.configFile}`)
-    }
-    const uid = yield* runCaptureOrEcho('id', ['-u', 'sing-box'])
-    if (uid.code === 0)
-      yield* runInheritChecked('sudo', [
-        'chown',
-        'sing-box:sing-box',
-        paths.stateDir,
-      ])
-    const managerTmp = '/tmp/rpi-vpn.service'
-    const killSwitchTmp = '/tmp/rpi-vpn-killswitch.service'
-    yield* fs.writeFileString(managerTmp, managerUnit(paths))
-    yield* fs.writeFileString(killSwitchTmp, killSwitchUnit(paths))
-    yield* runInheritChecked('sudo', [
-      'cp',
-      managerTmp,
-      '/etc/systemd/system/rpi-vpn.service',
-    ])
-    yield* runInheritChecked('sudo', [
-      'cp',
-      killSwitchTmp,
-      '/etc/systemd/system/rpi-vpn-killswitch.service',
-    ])
-    yield* runInheritChecked('sudo', ['systemctl', 'daemon-reload'])
-    yield* runInheritChecked('sudo', [
-      'systemctl',
-      'enable',
-      'rpi-vpn-killswitch.service',
-    ])
-    const urlFile = `${paths.stateDir}/subscription.url`
-    if (yield* fs.exists(urlFile))
-      yield* Effect.logInfo(
-        'units installed and kill-switch enabled. Start the manager with: sudo systemctl enable --now rpi-vpn',
-      )
-    else
-      yield* Effect.logInfo(
-        `units installed, but no subscription URL yet. Create it (never commit it):\n` +
-          `  printf '%s' 'YOUR_SUBSCRIPTION_URL' | sudo tee ${urlFile} >/dev/null\n` +
-          `  sudo chmod 600 ${urlFile}\n` +
-          `then: sudo ${process.execPath} run ${paths.projectDir}/src/main.ts update\n` +
-          `then: sudo systemctl enable --now rpi-vpn`,
-      )
-  })
+  const managerTmp = '/tmp/rpi-vpn.service'
+  const killSwitchTmp = '/tmp/rpi-vpn-killswitch.service'
+  yield* fs.writeFileString(managerTmp, managerUnit(paths))
+  yield* fs.writeFileString(killSwitchTmp, killSwitchUnit(paths))
+  yield* runInheritChecked('sudo', [
+    'cp',
+    managerTmp,
+    '/etc/systemd/system/rpi-vpn.service',
+  ])
+  yield* runInheritChecked('sudo', [
+    'cp',
+    killSwitchTmp,
+    '/etc/systemd/system/rpi-vpn-killswitch.service',
+  ])
+  yield* runInheritChecked('sudo', ['systemctl', 'daemon-reload'])
+  yield* runInheritChecked('sudo', [
+    'systemctl',
+    'enable',
+    'rpi-vpn-killswitch.service',
+  ])
+  const urlFile = `${paths.stateDir}/subscription.url`
+  if (yield* fs.exists(urlFile))
+    yield* Effect.logInfo(
+      'units installed and kill-switch enabled. Start the manager with: sudo systemctl enable --now rpi-vpn',
+    )
+  else
+    yield* Effect.logInfo(
+      `units installed, but no subscription URL yet. Create it (never commit it):\n` +
+        `  printf '%s' 'YOUR_SUBSCRIPTION_URL' | sudo tee ${urlFile} >/dev/null\n` +
+        `  sudo chmod 600 ${urlFile}\n` +
+        `then: sudo ${process.execPath} run ${paths.projectDir}/src/main.ts update\n` +
+        `then: sudo systemctl enable --now rpi-vpn`,
+    )
+})
