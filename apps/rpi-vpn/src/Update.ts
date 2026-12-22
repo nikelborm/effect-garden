@@ -1,6 +1,10 @@
 import * as DateTime from 'effect/DateTime'
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
+import { pipe } from 'effect/Function'
+import * as FetchHttpClient from 'effect/http/FetchHttpClient'
+import * as HttpClient from 'effect/http/HttpClient'
+import type * as HttpClientError from 'effect/http/HttpClientError'
 import * as Schema from 'effect/Schema'
 
 import type { UserConfig } from './Config.ts'
@@ -66,32 +70,44 @@ const writeSecretFile = Effect.fn(function* (name: string, content: string) {
   yield* runCaptureOrEcho('chmod', ['640', file])
 })
 
-const fetchOnce = (
+// HttpClientError messages embed the full subscription URL, whose path
+// carries the credential, and formatErrorChain prints whole cause chains —
+// so drop the HttpClientError wrapper and keep only the underlying errors
+// (Bun's fetch errors carry no URL), preserving the old messages.
+const toUpdateError = (cause: HttpClientError.HttpClientError): UpdateError => {
+  if (cause.reason._tag === 'StatusCodeError')
+    return UpdateError.fromMessage`subscription fetch HTTP ${cause.reason.response.status}`
+  if (cause.reason._tag === 'InvalidUrlError')
+    return UpdateError.fromMessage`subscription fetch failed (InvalidUrl)`
+  const underlying: unknown = cause.reason.cause
+  return underlying instanceof Error
+    ? UpdateError.fromUnknownCause(underlying)
+    : UpdateError.fromMessage`subscription fetch failed (${cause.reason._tag})`
+}
+
+// TODO: check whether we need proxies at all? won't it succeed regardless of
+// kill-switch presence since it uses tun mode??
+const fetchOnce = Effect.fn(function* (
   url: string,
   useProxy: boolean,
   mixedPort: number,
   userAgent: string,
-) =>
-  Effect.gen(function* () {
-    const init: RequestInit & { readonly proxy?: string } = {
-      headers: { 'User-Agent': userAgent },
-      ...(useProxy ? { proxy: `http://127.0.0.1:${mixedPort}` } : {}),
-    }
-    // Raw fetch stays: Bun's per-request `proxy` option (through the
-    // local mixed inbound while the kill-switch is up) has no
-    // per-request equivalent in HttpClient's layer-wide options.
-    const response = yield* Effect.tryPromise({
-      // @effect-diagnostics-next-line globalFetchInEffect:off
-      try: () => fetch(url, init),
-      catch: cause => UpdateError.fromUnknownCause(cause),
-    })
-    if (!response.ok)
-      return yield* UpdateError.fromMessage`subscription fetch HTTP ${response.status}`
-    return yield* Effect.tryPromise({
-      try: () => response.text(),
-      catch: cause => UpdateError.fromUnknownCause(cause),
-    })
-  })
+) {
+  const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+  // Bun's per-request `proxy` option (through the local mixed inbound
+  // while the kill-switch is up) rides along as a per-request
+  // FetchHttpClient.RequestInit: FetchHttpClient reads it from the
+  // fiber context and spreads it into the fetch init of this request.
+  const init: RequestInit & { readonly proxy?: string } = useProxy
+    ? { proxy: `http://127.0.0.1:${mixedPort}` }
+    : {}
+  const response = yield* pipe(
+    client.get(url, { headers: { 'User-Agent': userAgent } }),
+    Effect.provideService(FetchHttpClient.RequestInit, init),
+    Effect.mapError(toUpdateError),
+  )
+  return yield* Effect.mapError(response.text, toUpdateError)
+})
 
 // When the kill-switch is active, fetching direct would be dropped anyway
 // (and must stay dropped), so updates go through sing-box's local mixed
