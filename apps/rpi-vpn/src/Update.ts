@@ -15,7 +15,11 @@ import { StateDir } from './Config.ts'
 import { sha256Hex } from './Hash.ts'
 import { runCaptureOrEcho } from './Process.ts'
 import { renderSingBoxConfig, SingBoxConfig } from './SingBox.ts'
-import { parseSubscription, type SubscriptionOutbound } from './Subscription.ts'
+import {
+  decodeSubscriptionDocument,
+  SubscriptionError,
+  type SubscriptionOutbound,
+} from './Subscription.ts'
 
 const method = fn`Update`
 
@@ -160,8 +164,9 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
 ) {
   const stateDir = yield* StateDir
   const fs = yield* FileSystem.FileSystem
-  const outbounds: Array<SubscriptionOutbound> = yield* Effect.fromResult(
-    parseSubscription(raw),
+  const outbounds: ReadonlyArray<SubscriptionOutbound> = yield* Effect.mapError(
+    decodeSubscriptionDocument(raw),
+    SubscriptionError.passthroughCause`subscription is neither a valid link list nor base64 of one`,
   )
   const rendered = yield* renderSingBoxConfig(
     config,

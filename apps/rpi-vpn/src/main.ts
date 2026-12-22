@@ -35,7 +35,10 @@ import {
   removeKillSwitch,
 } from './KillSwitch.ts'
 import { findInPath, runCaptureOrEcho } from './Process.ts'
-import { parseSubscription } from './Subscription.ts'
+import {
+  decodeSubscriptionDocument,
+  SubscriptionError,
+} from './Subscription.ts'
 import {
   desiredOutbounds,
   readCachedRaw,
@@ -195,8 +198,9 @@ const { selectCommand: selectCommandFn } = method('selectCommand')(function* (
   flags: Command.Command.Config.Infer<typeof selectConfig>,
 ) {
   const config = yield* loadConfig
-  const names = (yield* Effect.fromResult(
-    parseSubscription(yield* readCachedRaw),
+  const names = (yield* Effect.mapError(
+    decodeSubscriptionDocument(yield* readCachedRaw),
+    SubscriptionError.passthroughCause`subscription is neither a valid link list nor base64 of one`,
   )).map(outbound => outbound.tag)
   if (!names.includes(flags.profile))
     return yield* CliError.fromMessage`profile "${flags.profile}" not in cached subscription (available: ${names.join(', ')})`
