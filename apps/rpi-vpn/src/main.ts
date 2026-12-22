@@ -40,7 +40,7 @@ import {
 
 export class CliError extends TaggedMessageError<CliError>()('CliError') {}
 
-const pathFlags = () => ({
+const pathFlags = {
   config: Flag.String('config').pipe(
     Flag.withDescription(
       'User config file (default: $RPI_VPN_CONFIG or $HOME/.config/rpi-vpn/config.json, /etc/rpi-vpn/config.json as root)',
@@ -53,7 +53,7 @@ const pathFlags = () => ({
     ),
     Flag.optional,
   ),
-})
+}
 
 const pathsLayerOf = (flags: {
   readonly config: Option.Option<string>
@@ -71,7 +71,7 @@ const daemonCommand = Command.make('daemon', {}, () => daemon).pipe(
   Command.provide(pathsLayer({})),
 )
 
-const updateCommand = Command.make('update', pathFlags(), () =>
+const updateCommand = Command.make('update', pathFlags, () =>
   Effect.gen(function* () {
     const config = yield* loadConfig
     const result = yield* updateSubscription(config, true)
@@ -84,10 +84,11 @@ const updateCommand = Command.make('update', pathFlags(), () =>
   Command.withDescription(
     'Fetch the subscription, re-render sing-box config if it changed',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  // TODO: PR to effect to add NoInfer to layer's creator
+  Command.provide(pathsLayerOf),
 )
 
-const renderCommand = Command.make('render', pathFlags(), () =>
+const renderCommand = Command.make('render', pathFlags, () =>
   Effect.gen(function* () {
     const config = yield* loadConfig
     const result = yield* renderFromRaw(config, yield* readCachedRaw)
@@ -99,10 +100,10 @@ const renderCommand = Command.make('render', pathFlags(), () =>
   Command.withDescription(
     'Re-render sing-box config from the cached subscription (no network)',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
-const checkCommand = Command.make('check', pathFlags(), () =>
+const checkCommand = Command.make('check', pathFlags, () =>
   Effect.gen(function* () {
     const stateDir = yield* StateDir
     const singBox = yield* findInPath('sing-box')
@@ -121,10 +122,10 @@ const checkCommand = Command.make('check', pathFlags(), () =>
   Command.withDescription(
     'Validate the rendered config with the sing-box found in PATH',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
-const statusCommand = Command.make('status', pathFlags(), () =>
+const statusCommand = Command.make('status', pathFlags, () =>
   Effect.gen(function* () {
     const configFile = yield* ConfigFile
     const stateDir = yield* StateDir
@@ -172,13 +173,13 @@ const statusCommand = Command.make('status', pathFlags(), () =>
   Command.withDescription(
     'Show config, sing-box, unit, TUN and kill-switch status',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
 const selectCommand = Command.make(
   'select',
   {
-    ...pathFlags(),
+    ...pathFlags,
     profile: Argument.withDescription(
       Argument.String('profile'),
       'Profile name exactly as in the subscription',
@@ -200,10 +201,10 @@ const selectCommand = Command.make(
   }),
 ).pipe(
   Command.withDescription('Choose the default proxy profile and re-render'),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
-const upCommand = Command.make('up', pathFlags(), () =>
+const upCommand = Command.make('up', pathFlags, () =>
   Effect.gen(function* () {
     const config = yield* loadConfig
     yield* setEnabled(true)
@@ -214,10 +215,10 @@ const upCommand = Command.make('up', pathFlags(), () =>
   Command.withDescription(
     'Mark VPN desired and ensure sing-box + kill-switch are running',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
-const downCommand = Command.make('down', pathFlags(), () =>
+const downCommand = Command.make('down', pathFlags, () =>
   Effect.gen(function* () {
     const stateDir = yield* StateDir
     yield* setEnabled(false)
@@ -233,10 +234,10 @@ const downCommand = Command.make('down', pathFlags(), () =>
   Command.withDescription(
     'Stop sing-box and remove the kill-switch (explicit fail-open)',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
-const killSwitchApply = Command.make('apply', pathFlags(), () =>
+const killSwitchApply = Command.make('apply', pathFlags, () =>
   Effect.gen(function* () {
     const config = yield* loadConfig
     yield* applyKillSwitch(config, yield* desiredOutbounds)
@@ -246,10 +247,10 @@ const killSwitchApply = Command.make('apply', pathFlags(), () =>
   Command.withDescription(
     'Apply the nftables kill-switch from the current rendered config',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
-const killSwitchApplyBoot = Command.make('apply-boot', pathFlags(), () =>
+const killSwitchApplyBoot = Command.make('apply-boot', pathFlags, () =>
   Effect.gen(function* () {
     const config = yield* loadConfig
     yield* applyKillSwitch(config, yield* desiredOutbounds)
@@ -258,17 +259,17 @@ const killSwitchApplyBoot = Command.make('apply-boot', pathFlags(), () =>
   Command.withDescription(
     'Boot-time kill-switch application (systemd oneshot entrypoint)',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
-const killSwitchRemove = Command.make('remove', pathFlags(), () =>
+const killSwitchRemove = Command.make('remove', pathFlags, () =>
   Effect.gen(function* () {
     yield* removeKillSwitch
     yield* Console.log('kill-switch removed')
   }),
 ).pipe(
   Command.withDescription('Remove the nftables kill-switch table'),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
 const killSwitchCommand = Command.make('killswitch').pipe(
@@ -287,13 +288,13 @@ const installSingBoxCommand = Command.withDescription(
 
 const installSystemdCommand = Command.make(
   'systemd',
-  pathFlags(),
+  pathFlags,
   () => installSystemd,
 ).pipe(
   Command.withDescription(
     'Install manager + boot kill-switch systemd units (sudo, interactive)',
   ),
-  Command.provide(flags => pathsLayerOf(flags)),
+  Command.provide(pathsLayerOf),
 )
 
 const installCommand = Command.make('install').pipe(
