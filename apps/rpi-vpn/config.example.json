@@ -51,7 +51,11 @@
       "name": "Simple Address Bypass",
       "outbound": "direct",
       "protocol": "",
-      "domainSuffix": ["github.com", "githubassets.com", "githubusercontent.com"],
+      "domainSuffix": [
+        "github.com",
+        "githubassets.com",
+        "githubusercontent.com"
+      ],
       "ipCidr": [
         "127.0.0.1/8",
         "1.0.0.1",
@@ -68,7 +72,12 @@
         "9.9.9.9",
         "100.104.39.2"
       ],
-      "ruleSet": ["geoip-ru", "geosite-ru", "geosite-ru-available-only-inside", "geosite-category-ru"],
+      "ruleSet": [
+        "geoip-ru",
+        "geosite-ru",
+        "geosite-ru-available-only-inside",
+        "geosite-category-ru"
+      ],
       "processName": [],
       "processPath": []
     },

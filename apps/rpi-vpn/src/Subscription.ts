@@ -1,4 +1,4 @@
-import * as Schema from "effect/Schema";
+import * as Schema from 'effect/Schema'
 
 // sing-box outbounds (upstream 1.14 schema) produced from subscription URIs.
 //
@@ -15,148 +15,146 @@ import * as Schema from "effect/Schema";
 //   expects.
 
 const TlsOptions = Schema.Struct({
-	enabled: Schema.Boolean,
-	server_name: Schema.optionalKey(Schema.String),
-	alpn: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-	certificate_public_key_sha256: Schema.String.pipe(
-		Schema.Array,
-		Schema.optionalKey,
-	),
-	insecure: Schema.optionalKey(Schema.Boolean),
-});
+  enabled: Schema.Boolean,
+  server_name: Schema.optionalKey(Schema.String),
+  alpn: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  certificate_public_key_sha256: Schema.String.pipe(
+    Schema.Array,
+    Schema.optionalKey,
+  ),
+  insecure: Schema.optionalKey(Schema.Boolean),
+})
 
 const ObfsOptions = Schema.Struct({
-	type: Schema.String,
-	password: Schema.optionalKey(Schema.String),
-});
+  type: Schema.String,
+  password: Schema.optionalKey(Schema.String),
+})
 
 export const Hysteria2Outbound = Schema.Struct({
-	type: Schema.Literal("hysteria2"),
-	tag: Schema.String,
-	server: Schema.String,
-	server_port: Schema.Finite,
-	password: Schema.String,
-	tls: TlsOptions,
-	obfs: Schema.optionalKey(ObfsOptions),
-});
+  type: Schema.Literal('hysteria2'),
+  tag: Schema.String,
+  server: Schema.String,
+  server_port: Schema.Finite,
+  password: Schema.String,
+  tls: TlsOptions,
+  obfs: Schema.optionalKey(ObfsOptions),
+})
 
-export type Hysteria2Outbound = typeof Hysteria2Outbound.Type;
+export type Hysteria2Outbound = typeof Hysteria2Outbound.Type
 
 export const SshOutbound = Schema.Struct({
-	type: Schema.Literal("ssh"),
-	tag: Schema.String,
-	server: Schema.String,
-	server_port: Schema.Finite,
-	user: Schema.String,
-	private_key: Schema.String,
-	host_key: Schema.Array(Schema.String),
-});
+  type: Schema.Literal('ssh'),
+  tag: Schema.String,
+  server: Schema.String,
+  server_port: Schema.Finite,
+  user: Schema.String,
+  private_key: Schema.String,
+  host_key: Schema.Array(Schema.String),
+})
 
-export type SshOutbound = typeof SshOutbound.Type;
+export type SshOutbound = typeof SshOutbound.Type
 
 export const SubscriptionOutbound = Schema.Union([
-	Hysteria2Outbound,
-	SshOutbound,
-]);
+  Hysteria2Outbound,
+  SshOutbound,
+])
 
-export type SubscriptionOutbound = Hysteria2Outbound | SshOutbound;
+export type SubscriptionOutbound = Hysteria2Outbound | SshOutbound
 
 const base64Decode = (value: string): string =>
-	Buffer.from(value, "base64").toString("utf8");
+  Buffer.from(value, 'base64').toString('utf8')
 
 const maybeBase64Decode = (value: string): string => {
-	if (!/^[A-Za-z0-9+/=\s]+$/.test(value)) return value;
-	const decoded = base64Decode(value);
-	return decoded.includes("BEGIN") || decoded.includes("ssh-")
-		? decoded
-		: value;
-};
+  if (!/^[A-Za-z0-9+/=\s]+$/.test(value)) return value
+  const decoded = base64Decode(value)
+  return decoded.includes('BEGIN') || decoded.includes('ssh-') ? decoded : value
+}
 
 const parseHysteria2 = (url: URL, name: string): Hysteria2Outbound => {
-	const q = url.searchParams;
-	const publicKeyPin = q.get("tls_certificate_public_key_sha256");
-	const insecure = q.get("insecure");
-	const obfs = q.get("obfs");
-	const alpn = q.get("alpn");
-	return {
-		type: "hysteria2",
-		tag: name,
-		server: url.hostname,
-		server_port: url.port !== "" ? Number(url.port) : 443,
-		password: decodeURIComponent(url.username),
-		tls: {
-			enabled: true,
-			server_name: q.get("sni") ?? q.get("vcn") ?? url.hostname,
-			alpn: alpn !== null && alpn !== "" ? [alpn] : ["h3"],
-			...(publicKeyPin !== null && publicKeyPin !== ""
-				? { certificate_public_key_sha256: [publicKeyPin] }
-				: {}),
-			...(insecure === "1" || insecure === "true" ? { insecure: true } : {}),
-		},
-		...(obfs !== null && obfs !== ""
-			? { obfs: { type: obfs, password: q.get("obfs-password") ?? "" } }
-			: {}),
-	};
-};
+  const q = url.searchParams
+  const publicKeyPin = q.get('tls_certificate_public_key_sha256')
+  const insecure = q.get('insecure')
+  const obfs = q.get('obfs')
+  const alpn = q.get('alpn')
+  return {
+    type: 'hysteria2',
+    tag: name,
+    server: url.hostname,
+    server_port: url.port !== '' ? Number(url.port) : 443,
+    password: decodeURIComponent(url.username),
+    tls: {
+      enabled: true,
+      server_name: q.get('sni') ?? q.get('vcn') ?? url.hostname,
+      alpn: alpn !== null && alpn !== '' ? [alpn] : ['h3'],
+      ...(publicKeyPin !== null && publicKeyPin !== ''
+        ? { certificate_public_key_sha256: [publicKeyPin] }
+        : {}),
+      ...(insecure === '1' || insecure === 'true' ? { insecure: true } : {}),
+    },
+    ...(obfs !== null && obfs !== ''
+      ? { obfs: { type: obfs, password: q.get('obfs-password') ?? '' } }
+      : {}),
+  }
+}
 
 const parseSsh = (url: URL, name: string): SshOutbound => {
-	const q = url.searchParams;
-	const hostKeyRaw = q.get("host_key");
-	const hostKey =
-		hostKeyRaw !== null && hostKeyRaw !== ""
-			? maybeBase64Decode(hostKeyRaw).trim()
-			: "";
-	return {
-		type: "ssh",
-		tag: name,
-		server: url.hostname,
-		server_port: url.port !== "" ? Number(url.port) : 22,
-		user: q.get("user") ?? decodeURIComponent(url.username),
-		private_key: maybeBase64Decode(q.get("private_key") ?? ""),
-		host_key: hostKey !== "" ? [hostKey] : [],
-	};
-};
+  const q = url.searchParams
+  const hostKeyRaw = q.get('host_key')
+  const hostKey =
+    hostKeyRaw !== null && hostKeyRaw !== ''
+      ? maybeBase64Decode(hostKeyRaw).trim()
+      : ''
+  return {
+    type: 'ssh',
+    tag: name,
+    server: url.hostname,
+    server_port: url.port !== '' ? Number(url.port) : 22,
+    user: q.get('user') ?? decodeURIComponent(url.username),
+    private_key: maybeBase64Decode(q.get('private_key') ?? ''),
+    host_key: hostKey !== '' ? [hostKey] : [],
+  }
+}
 
 const parseLink = (line: string): SubscriptionOutbound => {
-	const url = new URL(line);
-	const name =
-		url.hash !== "" ? decodeURIComponent(url.hash.slice(1)) : url.hostname;
-	if (url.protocol === "hysteria2:" || url.protocol === "hy2:")
-		return parseHysteria2(url, name);
-	if (url.protocol === "ssh:") return parseSsh(url, name);
-	throw new Error(
-		`unsupported subscription link scheme "${url.protocol}" in profile "${name}"`,
-	);
-};
+  const url = new URL(line)
+  const name =
+    url.hash !== '' ? decodeURIComponent(url.hash.slice(1)) : url.hostname
+  if (url.protocol === 'hysteria2:' || url.protocol === 'hy2:')
+    return parseHysteria2(url, name)
+  if (url.protocol === 'ssh:') return parseSsh(url, name)
+  throw new Error(
+    `unsupported subscription link scheme "${url.protocol}" in profile "${name}"`,
+  )
+}
 
 const looksLikeLinkList = (text: string): boolean =>
-	text
-		.split("\n")
-		.filter((line) => line.trim() !== "")
-		.every((line) => /^[a-z][a-z0-9+.-]*:\/\//i.test(line.trim()));
+  text
+    .split('\n')
+    .filter(line => line.trim() !== '')
+    .every(line => /^[a-z][a-z0-9+.-]*:\/\//i.test(line.trim()))
 
 // Whole-document base64 of a link list, or the link list itself. Other
 // Throne formats (Clash YAML, sing-box JSON, SIP008) are deliberately out of
 // scope v1: the subscription this targets is a base64 link list.
 export const parseSubscription = (raw: string): Array<SubscriptionOutbound> => {
-	const text = raw.trim();
-	let lines: Array<string>;
-	if (looksLikeLinkList(text)) lines = text.split("\n");
-	else {
-		const decoded = base64Decode(text.replace(/\s+/g, ""));
-		if (!looksLikeLinkList(decoded))
-			throw new Error("subscription is neither a link list nor base64 of one");
-		lines = decoded.split("\n");
-	}
-	const outbounds = lines
-		.map((line) => line.trim())
-		.filter((line) => line !== "")
-		.map(parseLink);
-	if (outbounds.length === 0)
-		throw new Error("subscription contained no profiles");
-	// Validate our own output against the outbound schemas.
-	outbounds.forEach((outbound) =>
-		Schema.decodeSync(SubscriptionOutbound)(outbound),
-	);
-	return outbounds;
-};
+  const text = raw.trim()
+  let lines: Array<string>
+  if (looksLikeLinkList(text)) lines = text.split('\n')
+  else {
+    const decoded = base64Decode(text.replace(/\s+/g, ''))
+    if (!looksLikeLinkList(decoded))
+      throw new Error('subscription is neither a link list nor base64 of one')
+    lines = decoded.split('\n')
+  }
+  const outbounds = lines
+    .map(line => line.trim())
+    .filter(line => line !== '')
+    .map(parseLink)
+  if (outbounds.length === 0)
+    throw new Error('subscription contained no profiles')
+  // Validate our own output against the outbound schemas.
+  outbounds.forEach(outbound =>
+    Schema.decodeSync(SubscriptionOutbound)(outbound),
+  )
+  return outbounds
+}
