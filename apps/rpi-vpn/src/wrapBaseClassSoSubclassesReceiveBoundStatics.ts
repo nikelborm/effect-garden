@@ -4,9 +4,10 @@ import { flow, pipe } from 'effect/Function'
 import * as Iterable from 'effect/Iterable'
 import * as Option from 'effect/Option'
 import * as Predicate from 'effect/Predicate'
-import * as Tuple from 'effect/Tuple'
+import * as Result from 'effect/Result'
+import * as Struct from 'effect/Struct'
 
-// TODO: `rebind` in `class extends magic() { static { this.rebind() } }`
+// TODO: test hypothesis about `rebind` in `class extends magic() { static { this.rebind() } }`
 
 // Stage 1 happens once, when the class factory wraps its freshly created class.
 // Stage 2 happens on every relevant static-method lookup through the Proxy.
@@ -22,11 +23,10 @@ export function wrapBaseClassSoSubclassesReceiveBoundStatics<
   // Only plain data properties holding a function qualify: accessors, static
   // fields, `prototype`, `name`, and `length` are all left alone.
   // ---------------------------------------------------------------------------
-  const propertyKeysOfStaticMethodsToBind = new Set<PropertyKey>(
-    Iterable.filterMap(
-      iterableOverOwnKeysOfClassesInPrototypeChain(RealBaseClass),
-      FilterPropertyKeysStoringFunctions,
-    ),
+  const propertyKeysOfStaticMethodsToBind = pipe(
+    iterableOverOwnKeysOfClassesInPrototypeChain(RealBaseClass),
+    Iterable.filterMap(FilterPropertyKeysStoringNonProtoFunctions),
+    iterable => new Set<PropertyKey>(iterable),
   )
 
   // ---------------------------------------------------------------------------
@@ -181,24 +181,30 @@ type BoundStaticMethodFunction = (
   ...argumentListForStaticMethod: Array<any>
 ) => any
 
-const BoundStaticMethodFunctionFilter = Filter.map(
-  Filter.fromPredicate(
-    (propertyDescriptorOnClassToInspect: PropertyDescriptor) =>
-      typeof propertyDescriptorOnClassToInspect.value === 'function',
-  ),
-  (e): BoundStaticMethodFunction => e.value,
+interface FunctionalPropertyDescriptor extends PropertyDescriptor {
+  value: BoundStaticMethodFunction
+}
+
+const FunctionalPropertyDescriptorFilter = Filter.fromPredicate(
+  (pd: PropertyDescriptor | undefined): pd is FunctionalPropertyDescriptor =>
+    typeof pd?.value === 'function',
 )
 
-const FilterPropertyKeysStoringFunctions = Filter.map(
-  Filter.fromPredicate(
-    ([classInPrototypeChain, currentPropertyKey]: ClassAndKeyTuple) =>
-      typeof Object.getOwnPropertyDescriptor(
-        classInPrototypeChain,
-        currentPropertyKey,
-      )?.value === 'function',
-  ),
-  Tuple.get(1),
+const BoundStaticMethodFunctionFilter = Filter.map(
+  FunctionalPropertyDescriptorFilter,
+  Struct.get('value'),
 )
+
+// TODO: pr to effect with `Filter.mapInput`?
+const FilterPropertyKeysStoringNonProtoFunctions: Filter.Filter<
+  ClassAndKeyTuple,
+  PropertyKey,
+  PropertyDescriptor | undefined
+> = ([klass, key, descriptor = Object.getOwnPropertyDescriptor(klass, key)]) =>
+  key === 'prototype' &&
+  Result.isFailure(FunctionalPropertyDescriptorFilter(descriptor))
+    ? Result.fail(descriptor)
+    : Result.succeed(key)
 
 const iterableOverOwnKeysOfClassesInPrototypeChain = flow(
   prototypeChainExceptFunctionOf,
@@ -212,13 +218,13 @@ const iterableOverOwnKeysOfClassesInPrototypeChain = flow(
 
 type ClassAndKeyTuple = readonly [AnyClassConstructor, string | symbol]
 
-function* prototypeChainExceptFunctionOf(base: AnyClassConstructor | null) {
-  let classInPrototypeChain: AnyClassConstructor | null = base
-  while (
-    classInPrototypeChain !== null &&
-    classInPrototypeChain !== Function.prototype
-  ) {
-    yield classInPrototypeChain
-    classInPrototypeChain = Object.getPrototypeOf(classInPrototypeChain)
-  }
+function* prototypeChainExceptFunctionOf(
+  baseClass: AnyClassConstructor | null,
+) {
+  for (
+    let classInChain: AnyClassConstructor | null = baseClass;
+    classInChain !== null && classInChain !== Function.prototype;
+    classInChain = Object.getPrototypeOf(classInChain)
+  )
+    yield classInChain
 }
