@@ -71,8 +71,10 @@ const daemonCommand = Command.make('daemon', {}, () => daemon).pipe(
   Command.provide(pathsLayer({})),
 )
 
-const updateCommand = Command.make('update', pathFlags, () =>
-  Effect.gen(function* () {
+const updateCommand = Command.make(
+  'update',
+  pathFlags,
+  Effect.fn(function* () {
     const config = yield* loadConfig
     const result = yield* updateSubscription(config, true)
     yield* Console.log(
@@ -88,8 +90,10 @@ const updateCommand = Command.make('update', pathFlags, () =>
   Command.provide(pathsLayerOf),
 )
 
-const renderCommand = Command.make('render', pathFlags, () =>
-  Effect.gen(function* () {
+const renderCommand = Command.make(
+  'render',
+  pathFlags,
+  Effect.fn(function* () {
     const config = yield* loadConfig
     const result = yield* renderFromRaw(config, yield* readCachedRaw)
     yield* Console.log(
@@ -103,8 +107,10 @@ const renderCommand = Command.make('render', pathFlags, () =>
   Command.provide(pathsLayerOf),
 )
 
-const checkCommand = Command.make('check', pathFlags, () =>
-  Effect.gen(function* () {
+const checkCommand = Command.make(
+  'check',
+  pathFlags,
+  Effect.fn(function* () {
     const stateDir = yield* StateDir
     const singBox = yield* findInPath('sing-box')
     if (Option.isNone(singBox))
@@ -125,8 +131,10 @@ const checkCommand = Command.make('check', pathFlags, () =>
   Command.provide(pathsLayerOf),
 )
 
-const statusCommand = Command.make('status', pathFlags, () =>
-  Effect.gen(function* () {
+const statusCommand = Command.make(
+  'status',
+  pathFlags,
+  Effect.fn(function* () {
     const configFile = yield* ConfigFile
     const stateDir = yield* StateDir
     const fs = yield* FileSystem.FileSystem
@@ -204,8 +212,10 @@ const selectCommand = Command.make(
   Command.provide(pathsLayerOf),
 )
 
-const upCommand = Command.make('up', pathFlags, () =>
-  Effect.gen(function* () {
+const upCommand = Command.make(
+  'up',
+  pathFlags,
+  Effect.fn(function* () {
     const config = yield* loadConfig
     yield* setEnabled(true)
     yield* ensureSingBox(config)
@@ -218,8 +228,10 @@ const upCommand = Command.make('up', pathFlags, () =>
   Command.provide(pathsLayerOf),
 )
 
-const downCommand = Command.make('down', pathFlags, () =>
-  Effect.gen(function* () {
+const downCommand = Command.make(
+  'down',
+  pathFlags,
+  Effect.fn(function* () {
     const stateDir = yield* StateDir
     yield* setEnabled(false)
     yield* stopSingBox
@@ -237,8 +249,10 @@ const downCommand = Command.make('down', pathFlags, () =>
   Command.provide(pathsLayerOf),
 )
 
-const killSwitchApply = Command.make('apply', pathFlags, () =>
-  Effect.gen(function* () {
+const killSwitchApply = Command.make(
+  'apply',
+  pathFlags,
+  Effect.fn(function* () {
     const config = yield* loadConfig
     yield* applyKillSwitch(config, yield* desiredOutbounds)
     yield* Console.log('kill-switch applied')
@@ -250,8 +264,10 @@ const killSwitchApply = Command.make('apply', pathFlags, () =>
   Command.provide(pathsLayerOf),
 )
 
-const killSwitchApplyBoot = Command.make('apply-boot', pathFlags, () =>
-  Effect.gen(function* () {
+const killSwitchApplyBoot = Command.make(
+  'apply-boot',
+  pathFlags,
+  Effect.fn(function* () {
     const config = yield* loadConfig
     yield* applyKillSwitch(config, yield* desiredOutbounds)
   }),
@@ -262,8 +278,10 @@ const killSwitchApplyBoot = Command.make('apply-boot', pathFlags, () =>
   Command.provide(pathsLayerOf),
 )
 
-const killSwitchRemove = Command.make('remove', pathFlags, () =>
-  Effect.gen(function* () {
+const killSwitchRemove = Command.make(
+  'remove',
+  pathFlags,
+  Effect.fn(function* () {
     yield* removeKillSwitch
     yield* Console.log('kill-switch removed')
   }),
