@@ -1,3 +1,5 @@
+import type { Identity } from '@evadev/effect-helpers/Identity.ts'
+
 import * as Schema from 'effect/Schema'
 
 // sing-box outbounds (upstream 1.14 schema) produced from subscription URIs.
@@ -40,7 +42,8 @@ export const Hysteria2Outbound = Schema.Struct({
   obfs: Schema.optionalKey(ObfsOptions),
 })
 
-export type Hysteria2Outbound = typeof Hysteria2Outbound.Type
+export interface Hysteria2Outbound
+  extends Identity<typeof Hysteria2Outbound.Type> {}
 
 export const SshOutbound = Schema.Struct({
   type: Schema.Literal('ssh'),
@@ -52,7 +55,7 @@ export const SshOutbound = Schema.Struct({
   host_key: Schema.Array(Schema.String),
 })
 
-export type SshOutbound = typeof SshOutbound.Type
+export interface SshOutbound extends Identity<typeof SshOutbound.Type> {}
 
 export const SubscriptionOutbound = Schema.Union([
   Hysteria2Outbound,

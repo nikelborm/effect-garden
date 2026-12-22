@@ -1,3 +1,5 @@
+import type { Identity } from '@evadev/effect-helpers/Identity.ts'
+
 import * as Config from 'effect/Config'
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
@@ -26,7 +28,8 @@ export const RouteRuleConfig = Schema.Struct({
   processPath: Schema.Array(Schema.String),
 })
 
-export type RouteRuleConfig = typeof RouteRuleConfig.Type
+export interface RouteRuleConfig
+  extends Identity<typeof RouteRuleConfig.Type> {}
 
 export const UserConfig = Schema.Struct({
   selectedProfile: Schema.String,
@@ -54,7 +57,7 @@ export const UserConfig = Schema.Struct({
   rules: Schema.Array(RouteRuleConfig),
 })
 
-export type UserConfig = typeof UserConfig.Type
+export interface UserConfig extends Identity<typeof UserConfig.Type> {}
 
 export interface Paths {
   readonly configFile: string

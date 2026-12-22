@@ -16,6 +16,9 @@
     "@effect/platform-bun": "catalog:",
     "effect": "catalog:"
   },
+  "dependencies": {
+    "@evadev/effect-helpers": "workspace:^"
+  },
   "homepage": "https://github.com/nikelborm/effect-garden/tree/main/apps/rpi-vpn#readme",
   "bugs": {
     "url": "https://github.com/nikelborm/effect-garden/issues",
