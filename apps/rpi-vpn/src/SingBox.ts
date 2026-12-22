@@ -7,11 +7,9 @@ import * as Schema from 'effect/Schema'
 
 import type { RouteRuleConfig, UserConfig } from './Config.ts'
 import { sha256Hex } from './Hash.ts'
-import {
-  Hysteria2Outbound,
-  SshOutbound,
-  type SubscriptionOutbound,
-} from './Subscription.ts'
+import { Hysteria2Outbound } from './Hysteria2.ts'
+import { SshOutbound } from './Ssh.ts'
+import type { SubscriptionOutbound } from './Subscription.ts'
 
 const method = fn`SingBox`
 
