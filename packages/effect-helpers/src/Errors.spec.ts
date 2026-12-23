@@ -10,9 +10,15 @@ import * as Schema from 'effect/Schema'
 
 import { formatErrorChain, TaggedMessageError } from './Errors.ts'
 
-class TestError extends TaggedMessageError<TestError>()('TestError') {}
+class TestError extends TaggedMessageError<
+  TestError,
+  { readonly brand: unique symbol }
+>()('TestError') {}
 
-class OtherError extends TaggedMessageError<OtherError>()('OtherError') {}
+class OtherError extends TaggedMessageError<
+  OtherError,
+  { readonly brand: unique symbol }
+>()('OtherError') {}
 
 const makeErrorChain = (...messages: Array<string>): Error => {
   let current: Error | undefined
