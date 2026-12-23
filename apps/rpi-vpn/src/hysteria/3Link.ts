@@ -1,10 +1,8 @@
 import * as Schema from 'effect/Schema'
 
 import {
-  HyTwoUrlFilter,
-  HyTwoUrlPartsEncodedFromUrlTransformation,
-  HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded,
-  LinkUrl,
+  HyTwoUrlPartsTypeFromString,
+  LinkUrlFromString,
 } from './1LinkBaseToUrlParts.ts'
 import {
   HyTwoOutbound,
@@ -14,12 +12,8 @@ import {
 // Link codec: the Encoded side is one subscription URI line and the Type
 // side is the sing-box outbound above, so the outbound schema stays usable
 // as plain JSON in the rendered sing-box config.
-export const HyTwoLink = LinkUrl.pipe(
-  Schema.check(HyTwoUrlFilter),
-  Schema.decodeTo(
-    HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded,
-    HyTwoUrlPartsEncodedFromUrlTransformation,
-  ),
+export const HyTwoLink = LinkUrlFromString.pipe(
+  Schema.decodeTo(HyTwoUrlPartsTypeFromString),
   Schema.decodeTo(
     HyTwoOutbound,
     HyTwoOutboundTypeFromHyTwoUrlPartsTypeTransformation,

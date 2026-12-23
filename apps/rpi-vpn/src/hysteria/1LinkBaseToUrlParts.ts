@@ -72,16 +72,29 @@ export const HyTwoUrlPartsEncodedFromUrlTransformation =
     encode: UrlFromHyTwoUrlPartsEncodedGetter,
   })
 
-// Link codec base: one subscription URI line decoded to a URL, so the
-// Link assembler can check the protocol and decode on to UrlParts.
-export const LinkUrl = Schema.Trim.pipe(
-  Schema.check(Schema.isPattern(/^[a-z][a-z0-9+.-]*:\/\//i)),
-  Schema.decodeTo(Schema.URL, SchemaTransformation.urlFromString),
-)
-
 export const HyTwoUrlFilter = Schema.makeFilter(
   (url: URL) =>
     (url.protocol === 'hysteria2:' || url.protocol === 'hy2:') &&
     url.hostname !== '',
   { expected: 'a hysteria2:// or hy2:// link' },
+)
+
+// Link codec base: one subscription URI line decoded to a URL, so the
+// Link assembler can check the protocol and decode on to UrlParts.
+export const LinkUrlFromString = Schema.Trim.pipe(
+  Schema.check(Schema.isPattern(/^[a-z][a-z0-9+.-]*:\/\//i)),
+  Schema.decodeTo(Schema.URL, SchemaTransformation.urlFromString),
+  Schema.check(HyTwoUrlFilter),
+  Schema.revealCodec,
+)
+
+export const HyTwoUrlPartsTypeFromString: Schema.Codec<
+  HyTwoUrlPartsType,
+  string
+> = LinkUrlFromString.pipe(
+  Schema.decodeTo(
+    HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded,
+    HyTwoUrlPartsEncodedFromUrlTransformation,
+  ),
+  Schema.revealCodec,
 )
