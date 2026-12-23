@@ -136,8 +136,8 @@ export const { ensureSingBox } = method('ensureSingBox')(
       runningHashFilePath,
     } = yield* Paths
     const fs = yield* FileSystem.FileSystem
-    const singBox = yield* findInPath(singBoxBinaryName)
-    if (singBox._tag === 'None') {
+    const singBoxBinPathOption = yield* findInPath(singBoxBinaryName)
+    if (singBoxBinPathOption._tag === 'None') {
       yield* Effect.logWarning(
         'sing-box not found in PATH — run `rpi-vpn install sing-box`',
       )
@@ -150,7 +150,7 @@ export const { ensureSingBox } = method('ensureSingBox')(
       return
     }
     const checked =
-      yield* runCapture`${singBox.value} check --config ${singBoxConfigFilePath}`
+      yield* runCapture`${singBoxBinPathOption.value} check --config ${singBoxConfigFilePath}`
     if (checked.code !== 0) {
       yield* Effect.logWarning(
         `sing-box check failed, keeping previous state: ${checked.stderr.trim()}`,
@@ -168,7 +168,7 @@ export const { ensureSingBox } = method('ensureSingBox')(
     const runningHash = yield* readHash(runningHashFilePath)
     if ((yield* singBoxIsActive) && runningHash === desiredHash) return
     if (yield* singBoxIsActive) yield* stopSingBox
-    yield* startSingBox(config, singBox.value)
+    yield* startSingBox(config, singBoxBinPathOption.value)
     yield* fs.writeFileString(runningHashFilePath, `${desiredHash}\n`)
     yield* Effect.logInfo(
       `sing-box started (config hash ${desiredHash.slice(0, 12)})`,
