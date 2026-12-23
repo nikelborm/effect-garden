@@ -19,7 +19,7 @@ const HyTwoQuery = Schema.Struct({
 // Raw URL parts. The Encoded side is what a URL directly provides (raw
 // username/fragment, the URLSearchParams instance); the field schemas do
 // the %-decoding and query parsing, failing with typed schema issues.
-export const HyTwoUrlParts = Schema.Struct({
+export const HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded = Schema.Struct({
   hostname: Schema.String,
   port: Schema.String,
   username: Schema.StringFromUriComponent,
@@ -28,10 +28,10 @@ export const HyTwoUrlParts = Schema.Struct({
 })
 
 export interface HyTwoUrlPartsType
-  extends Identity<typeof HyTwoUrlParts.Type> {}
+  extends Identity<typeof HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded.Type> {}
 
 export interface HyTwoUrlPartsEncoded
-  extends Identity<typeof HyTwoUrlParts.Encoded> {}
+  extends Identity<typeof HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded.Encoded> {}
 
 // URL <-> UrlParts getters. Decoding is pure extraction to the Encoded
 // side. Encoding builds the href string purely (Encoded username,

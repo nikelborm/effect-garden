@@ -2,11 +2,14 @@ import * as Schema from 'effect/Schema'
 
 import {
   HyTwoUrlFilter,
-  HyTwoUrlParts,
   HyTwoUrlPartsEncodedFromUrlTransformation,
+  HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded,
   LinkUrl,
 } from './1LinkBaseToUrlParts.ts'
-import { HyTwoParts, HyTwoPartsTransformation } from './2UrlPartsToParts.ts'
+import {
+  HyTwoPartsTypeFromHyTwoPartsEncoded,
+  HyTwoPartsTypeFromHyTwoUrlPartsTypeTransformation,
+} from './2UrlPartsToParts.ts'
 import {
   HyTwoOutbound,
   HyTwoOutboundFromHyTwoPartsTransformation,
@@ -17,8 +20,14 @@ import {
 // as plain JSON in the rendered sing-box config.
 export const HyTwoLink = LinkUrl.pipe(
   Schema.check(HyTwoUrlFilter),
-  Schema.decodeTo(HyTwoUrlParts, HyTwoUrlPartsEncodedFromUrlTransformation),
-  Schema.decodeTo(HyTwoParts, HyTwoPartsTransformation),
+  Schema.decodeTo(
+    HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded,
+    HyTwoUrlPartsEncodedFromUrlTransformation,
+  ),
+  Schema.decodeTo(
+    HyTwoPartsTypeFromHyTwoPartsEncoded,
+    HyTwoPartsTypeFromHyTwoUrlPartsTypeTransformation,
+  ),
   Schema.decodeTo(HyTwoOutbound, HyTwoOutboundFromHyTwoPartsTransformation),
   Schema.revealCodec,
 )

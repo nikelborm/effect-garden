@@ -13,7 +13,7 @@ const HyTwoObfsParts = Schema.Struct({
   password: Schema.optionalKey(Schema.String),
 })
 
-export const HyTwoParts = Schema.Struct({
+export const HyTwoPartsTypeFromHyTwoPartsEncoded = Schema.Struct({
   server: Schema.String,
   port: Schema.String,
   password: Schema.String,
@@ -26,10 +26,11 @@ export const HyTwoParts = Schema.Struct({
   obfs: Schema.optionalKey(HyTwoObfsParts),
 })
 
-export interface HyTwoPartsType extends Identity<typeof HyTwoParts.Type> {}
+export interface HyTwoPartsType
+  extends Identity<typeof HyTwoPartsTypeFromHyTwoPartsEncoded.Type> {}
 
 // UrlParts <-> Parts getters: pure renaming, tag fallback, obfs nesting.
-const HyTwoPartsFromHyTwoUrlParts = SchemaGetter.transform<
+const HyTwoPartsTypeFromHyTwoUrlPartsTypeGetter = SchemaGetter.transform<
   HyTwoPartsType,
   HyTwoUrlPartsType
 >(parts => {
@@ -59,7 +60,7 @@ const HyTwoPartsFromHyTwoUrlParts = SchemaGetter.transform<
   }
 })
 
-const HyTwoUrlPartsFromHyTwoParts = SchemaGetter.transform<
+const HyTwoUrlPartsTypeFromHyTwoPartsTypeGetter = SchemaGetter.transform<
   HyTwoUrlPartsType,
   HyTwoPartsType
 >(parts => {
@@ -91,9 +92,8 @@ const HyTwoUrlPartsFromHyTwoParts = SchemaGetter.transform<
   }
 })
 
-export const HyTwoPartsTransformation = SchemaTransformation.makeTransformation(
-  {
-    decode: HyTwoPartsFromHyTwoUrlParts,
-    encode: HyTwoUrlPartsFromHyTwoParts,
-  },
-)
+export const HyTwoPartsTypeFromHyTwoUrlPartsTypeTransformation =
+  SchemaTransformation.makeTransformation({
+    decode: HyTwoPartsTypeFromHyTwoUrlPartsTypeGetter,
+    encode: HyTwoUrlPartsTypeFromHyTwoPartsTypeGetter,
+  })

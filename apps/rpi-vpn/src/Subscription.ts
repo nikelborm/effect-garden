@@ -4,8 +4,8 @@ import * as Schema from 'effect/Schema'
 import * as SchemaGetter from 'effect/SchemaGetter'
 import * as SchemaTransformation from 'effect/SchemaTransformation'
 
-import { HyTwoUrlParts } from './hysteria/1LinkBaseToUrlParts.ts'
-import { HyTwoParts } from './hysteria/2UrlPartsToParts.ts'
+import { HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded } from './hysteria/1LinkBaseToUrlParts.ts'
+import { HyTwoPartsTypeFromHyTwoPartsEncoded } from './hysteria/2UrlPartsToParts.ts'
 import {
   HyTwoOutbound,
   type HyTwoOutboundType,
@@ -27,8 +27,8 @@ export class SubscriptionError extends TaggedMessageError<SubscriptionError>()(
 export {
   HyTwoLink,
   HyTwoOutbound,
-  HyTwoParts,
-  HyTwoUrlParts,
+  HyTwoPartsTypeFromHyTwoPartsEncoded as HyTwoParts,
+  HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded as HyTwoUrlParts,
   SshLink,
   SshOutbound,
   SshParts,
