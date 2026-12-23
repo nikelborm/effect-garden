@@ -2,14 +2,11 @@ import { fn } from '@evadev/effect-helpers/Effect.ts'
 import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 import type { Identity } from '@evadev/effect-helpers/Identity.ts'
 
-import * as Config from 'effect/Config'
-import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
-import * as Layer from 'effect/Layer'
-import * as Option from 'effect/Option'
-import * as Path from 'effect/Path'
 import * as Schema from 'effect/Schema'
+
+import { Paths } from './Paths.ts'
 
 const method = fn`Config`
 
@@ -78,69 +75,23 @@ const encodeUserConfigToJsonString = Schema.encodeEffect(
   UserConfigFromJsonString,
 )
 
-// Each path is its own service, so a function yields only the one(s) it
-// actually needs instead of threading a bundled paths object through every
-// signature.
-export class ConfigFile extends Context.Service<ConfigFile, string>()(
-  '@evadev/rpi-vpn/Config/ConfigFile',
-) {}
-
-export class StateDir extends Context.Service<StateDir, string>()(
-  '@evadev/rpi-vpn/Config/StateDir',
-) {}
-
-export class ProjectDir extends Context.Service<ProjectDir, string>()(
-  '@evadev/rpi-vpn/Config/ProjectDir',
-) {}
-
-// Path resolution reads the environment through `effect/Config` instead of
-// `process.env`: bracket access (`env['HOME']`) is required by
-// `noPropertyAccessFromIndexSignature`, but Biome's `useLiteralKeys`
-// rejects it, and the two `next-line` suppressions cannot stack. Config
-// sidesteps the conflict; it makes resolution Effectful, and the layer
-// construction is where it runs (once per command invocation).
-export const pathsLayer = (overrides: {
-  readonly config?: string | undefined
-  readonly stateDir?: string | undefined
-}) =>
-  Effect.gen(function* () {
-    const isRoot = process.getuid?.() === 0
-    const home = yield* Config.withDefault(Config.String('HOME'), '/root')
-    const configEnv = yield* Config.option(Config.String('RPI_VPN_CONFIG'))
-    const stateDirEnv = yield* Config.option(Config.String('RPI_VPN_STATE_DIR'))
-    const configFile =
-      overrides.config ??
-      Option.getOrUndefined(configEnv) ??
-      (isRoot
-        ? '/etc/rpi-vpn/config.json'
-        : `${home}/.config/rpi-vpn/config.json`)
-    const stateDir =
-      overrides.stateDir ??
-      Option.getOrUndefined(stateDirEnv) ??
-      (isRoot ? '/var/lib/rpi-vpn' : `${home}/.local/state/rpi-vpn`)
-    return Context.make(ConfigFile, configFile).pipe(
-      Context.add(StateDir, stateDir),
-      Context.add(ProjectDir, `${import.meta.dir}/..`),
-    )
-  }).pipe(Layer.effectContext)
-
 export const loadConfig = Effect.gen(function* () {
-  const configFile = yield* ConfigFile
+  const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const text = yield* fs.readFileString(configFile)
+  const text = yield* fs.readFileString(paths.configFilePath)
   return yield* Effect.mapError(
     decodeUserConfigFromJsonString(text),
-    ConfigError.passthroughCause`config ${configFile} is not valid JSON or does not match the schema`,
+    ConfigError.passthroughCause`config ${paths.configFilePath} is not valid JSON or does not match the schema`,
   )
 })
 
 export const { saveConfig } = method('saveConfig')(function* (
   config: UserConfig,
 ) {
-  const configFile = yield* ConfigFile
+  const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const dir = path.dirname(configFile)
+  const configFilePath = paths.configFilePath
+  const dir = paths.configDirPath
   yield* fs.makeDirectory(dir, { recursive: true })
   const encoded = yield* Effect.mapError(
     encodeUserConfigToJsonString(config),
@@ -150,8 +101,8 @@ export const { saveConfig } = method('saveConfig')(function* (
   // (and only works at all) on the same filesystem, unlike the OS tmpdir.
   const tmp = yield* fs.makeTempFileScoped({
     directory: dir,
-    prefix: `${path.basename(configFile)}.`,
+    prefix: `${paths.configFileName}.`,
   })
   yield* fs.writeFileString(tmp, `${encoded}\n`)
-  yield* fs.rename(tmp, configFile)
+  yield* fs.rename(tmp, configFilePath)
 }, Effect.scoped)

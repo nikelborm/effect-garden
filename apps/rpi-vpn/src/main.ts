@@ -14,26 +14,20 @@ import * as FileSystem from 'effect/FileSystem'
 import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 
+import { loadConfig, saveConfig } from './Config.ts'
 import {
-  ConfigFile,
-  loadConfig,
-  pathsLayer,
-  StateDir,
-  saveConfig,
-} from './Config.ts'
-import {
-  daemon,
-  ensureSingBox,
-  SING_BOX_UNIT,
-  setEnabled,
-  stopSingBox,
-} from './Daemon.ts'
+  HOME_ENV_NAME,
+  RPI_VPN_CONFIG_ENV_NAME,
+  RPI_VPN_STATE_DIR_ENV_NAME,
+} from './constants.ts'
+import { daemon, ensureSingBox, setEnabled, stopSingBox } from './Daemon.ts'
 import { installSingBox, installSystemd } from './Install.ts'
 import {
   applyKillSwitch,
   killSwitchIsActive,
   removeKillSwitch,
 } from './KillSwitch.ts'
+import { Paths } from './Paths.ts'
 import { findInPath, runCaptureOrEcho } from './Process.ts'
 import {
   decodeSubscriptionDocument,
@@ -53,13 +47,13 @@ export class CliError extends TaggedMessageError<CliError>()('CliError') {}
 const pathFlags = {
   config: Flag.String('config').pipe(
     Flag.withDescription(
-      'User config file (default: $RPI_VPN_CONFIG or $HOME/.config/rpi-vpn/config.json, /etc/rpi-vpn/config.json as root)',
+      `User config file (default: $${RPI_VPN_CONFIG_ENV_NAME} or $${HOME_ENV_NAME}/.config/rpi-vpn/config.json, /etc/rpi-vpn/config.json as root)`,
     ),
     Flag.optional,
   ),
   stateDir: Flag.String('state-dir').pipe(
     Flag.withDescription(
-      'State directory (default: $RPI_VPN_STATE_DIR or ~/.local/state/rpi-vpn, /var/lib/rpi-vpn as root)',
+      `State directory (default: $${RPI_VPN_STATE_DIR_ENV_NAME} or ~/.local/state/rpi-vpn, /var/lib/rpi-vpn as root)`,
     ),
     Flag.optional,
   ),
@@ -69,16 +63,16 @@ const pathsLayerOf = (flags: {
   readonly config: Option.Option<string>
   readonly stateDir: Option.Option<string>
 }) =>
-  pathsLayer({
-    config: Option.getOrUndefined(flags.config),
-    stateDir: Option.getOrUndefined(flags.stateDir),
+  Paths.layer({
+    configFilePath: Option.getOrUndefined(flags.config),
+    stateDirPath: Option.getOrUndefined(flags.stateDir),
   })
 
 const daemonCommand = Command.make('daemon', {}, daemon).pipe(
   Command.withDescription(
     'Run the manager daemon (systemd entrypoint; supervises sing-box, daily cron updates)',
   ),
-  Command.provide(pathsLayer({})),
+  Command.provide(Paths.layer()),
 )
 
 const { updateCommand: updateCommandFn } = method('updateCommand')(
@@ -118,12 +112,12 @@ const renderCommand = Command.make('render', pathFlags, renderCommandFn).pipe(
 )
 
 const { checkCommand: checkCommandFn } = method('checkCommand')(function* () {
-  const stateDir = yield* StateDir
-  const singBox = yield* findInPath('sing-box')
+  const paths = yield* Paths
+  const singBox = yield* findInPath(paths.singBoxBinaryName)
   if (Option.isNone(singBox))
     return yield* CliError.fromMessage`sing-box not found in PATH — run \`rpi-vpn install sing-box\``
   const result =
-    yield* runCaptureOrEcho`${singBox.value} check -c ${stateDir}/sing-box.json`
+    yield* runCaptureOrEcho`${singBox.value} check -c ${paths.singBoxConfigFilePath}`
   if (result.code !== 0)
     return yield* CliError.fromMessage`sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`
   yield* Console.log(`sing-box check ok (${singBox.value})`)
@@ -138,16 +132,15 @@ const checkCommand = Command.make('check', pathFlags, checkCommandFn).pipe(
 
 const { statusCommand: statusCommandFn } = method('statusCommand')(
   function* () {
-    const configFile = yield* ConfigFile
-    const stateDir = yield* StateDir
+    const paths = yield* Paths
     const fs = yield* FileSystem.FileSystem
     const print = (line: string) => Console.log(line)
     const config = yield* Effect.orElseSucceed(loadConfig, () => undefined)
     yield* print(
-      `config: ${configFile} ${config !== undefined ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : '(missing/invalid)'}`,
+      `config: ${paths.configFilePath} ${config !== undefined ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : '(missing/invalid)'}`,
     )
-    yield* print(`state: ${stateDir}`)
-    const singBox = yield* findInPath('sing-box')
+    yield* print(`state: ${paths.stateDirPath}`)
+    const singBox = yield* findInPath(paths.singBoxBinaryName)
     if (Option.isNone(singBox)) yield* print('sing-box: NOT FOUND in PATH')
     else {
       const version = yield* runCaptureOrEcho`${singBox.value} version`
@@ -155,24 +148,25 @@ const { statusCommand: statusCommandFn } = method('statusCommand')(
         `sing-box: ${singBox.value} — ${version.stdout.split('\n')[0] ?? ''}`,
       )
     }
-    const unit = yield* runCaptureOrEcho`systemctl is-active ${SING_BOX_UNIT}`
+    const unit =
+      yield* runCaptureOrEcho`systemctl is-active ${paths.singBoxUnitName}`
     yield* print(
-      `sing-box unit (${SING_BOX_UNIT}): ${unit.stdout.trim() || 'unknown'}`,
+      `sing-box unit (${paths.singBoxUnitName}): ${unit.stdout.trim() || 'unknown'}`,
     )
     if (config !== undefined)
       yield* print(
-        `tun iface ${config.tunInterface}: ${yield* Effect.map(fs.exists(`/sys/class/net/${config.tunInterface}`), exists => (exists ? 'present' : 'absent'))}`,
+        `tun iface ${config.tunInterface}: ${yield* Effect.map(fs.exists(paths.tunInterfacePath(config.tunInterface)), exists => (exists ? 'present' : 'absent'))}`,
       )
     yield* print(
       `kill-switch: ${yield* Effect.map(killSwitchIsActive, active => (active ? 'active marker present' : 'not marked active'))}`,
     )
     const enabled = yield* Effect.orElseSucceed(
-      fs.readFileString(`${stateDir}/enabled`),
+      fs.readFileString(paths.enabledFilePath),
       () => '1',
     )
     yield* print(`desired enabled: ${enabled.trim() !== '0'}`)
     const last = yield* Effect.orElseSucceed(
-      fs.readFileString(`${stateDir}/last-update.json`),
+      fs.readFileString(paths.lastUpdateFilePath),
       () => '',
     )
     if (last.trim() !== '') yield* print(`last update: ${last.trim()}`)
@@ -236,12 +230,12 @@ const upCommand = Command.make('up', pathFlags, upCommandFn).pipe(
 )
 
 const { downCommand: downCommandFn } = method('downCommand')(function* () {
-  const stateDir = yield* StateDir
+  const paths = yield* Paths
   yield* setEnabled(false)
   yield* stopSingBox
   yield* removeKillSwitch
   const fs = yield* FileSystem.FileSystem
-  yield* Effect.ignore(fs.remove(`${stateDir}/running.hash`))
+  yield* Effect.ignore(fs.remove(paths.runningHashFilePath))
   yield* Console.log(
     'vpn desired state: down (sing-box stopped, kill-switch removed)',
   )
@@ -317,7 +311,9 @@ const killSwitchCommand = Command.make('killswitch').pipe(
 )
 
 const installSingBoxCommand = Command.withDescription(
-  Command.make('sing-box', {}, installSingBox),
+  Command.make('sing-box', {}, installSingBox).pipe(
+    Command.provide(Paths.layer()),
+  ),
   'Install sing-box + nftables from the official SagerNet APT repository (sudo, interactive)',
 )
 

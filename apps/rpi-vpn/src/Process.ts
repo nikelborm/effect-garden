@@ -12,6 +12,9 @@ import { ChildProcess } from 'effect/process'
 import type * as Scope from 'effect/Scope'
 import * as Stream from 'effect/Stream'
 
+import { PATH_ENV_NAME } from './constants.ts'
+import { Paths } from './Paths.ts'
+
 const method = fn`Process`
 
 // Tagged-template wrappers over the Effect ChildProcessSpawner, in the same
@@ -21,7 +24,7 @@ const method = fn`Process`
 // a single argument (an array interpolation splays out as several). Short
 // commands capture output; install helpers inherit stdio so sudo/apt
 // prompts stay interactive. E.g.
-//   runCapture`systemctl is-active ${SING_BOX_UNIT}`
+//   runCapture`systemctl is-active ${paths.singBoxUnitName}`
 //   runCaptureOrEcho`${singBoxPath} check -c ${configPath}`
 
 export class ProcessError extends TaggedMessageError<ProcessError>()(
@@ -115,13 +118,14 @@ export const runInheritChecked = (
 // PATH lookup (the manager always finds sing-box this way; how it got into
 // PATH — SagerNet APT — is the install helper's business, not the daemon's).
 export const { findInPath } = method('findInPath')(function* (name: string) {
+  const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const pathEnv = yield* Config.option(Config.String('PATH'))
+  const pathEnv = yield* Config.option(Config.String(PATH_ENV_NAME))
   const dirs = Option.getOrElse(pathEnv, () => '')
     .split(':')
     .filter(dir => dir !== '')
   for (const dir of dirs) {
-    const candidate = `${dir}/${name}`
+    const candidate = paths.inPath(dir, name)
     if (yield* fs.exists(candidate)) return Option.some(candidate)
   }
   return Option.none<string>()
