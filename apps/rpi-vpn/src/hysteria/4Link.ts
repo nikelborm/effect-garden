@@ -9,7 +9,7 @@ import {
 import { HyTwoParts, HyTwoPartsTransformation } from './2UrlPartsToParts.ts'
 import {
   HyTwoOutbound,
-  hyTwoOutboundFromHyTwoPartsTransformation,
+  HyTwoOutboundFromHyTwoPartsTransformation,
 } from './3PartsToOutbound.ts'
 
 // Link codec: the Encoded side is one subscription URI line and the Type
@@ -19,6 +19,6 @@ export const HyTwoLink = LinkUrl.pipe(
   Schema.check(HyTwoUrlFilter),
   Schema.decodeTo(HyTwoUrlParts, HyTwoUrlPartsEncodedFromUrlTransformation),
   Schema.decodeTo(HyTwoParts, HyTwoPartsTransformation),
-  Schema.decodeTo(HyTwoOutbound, hyTwoOutboundFromHyTwoPartsTransformation),
+  Schema.decodeTo(HyTwoOutbound, HyTwoOutboundFromHyTwoPartsTransformation),
   Schema.revealCodec,
 )

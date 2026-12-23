@@ -105,7 +105,7 @@ const HyTwoPartsFromHyTwoOutbound = SchemaGetter.transform<
   }
 })
 
-export const hyTwoOutboundFromHyTwoPartsTransformation =
+export const HyTwoOutboundFromHyTwoPartsTransformation =
   SchemaTransformation.makeTransformation({
     decode: HyTwoOutboundTypeFromHyTwoPartsType,
     encode: HyTwoPartsFromHyTwoOutbound,
