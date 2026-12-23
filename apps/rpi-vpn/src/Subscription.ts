@@ -5,15 +5,15 @@ import * as SchemaGetter from 'effect/SchemaGetter'
 import * as SchemaTransformation from 'effect/SchemaTransformation'
 
 import {
-  Hysteria2Link,
-  Hysteria2Outbound,
-  Hysteria2Parts,
-  Hysteria2UrlParts,
+  HyTwoLink,
+  HyTwoOutbound,
+  HyTwoParts,
+  HyTwoUrlParts,
 } from './Hysteria2.ts'
 import { SshLink, SshOutbound, SshParts, SshUrlParts } from './Ssh.ts'
 
 // sing-box outbounds (upstream 1.14 schema) produced from subscription URIs.
-// Per-protocol URI parsing lives in `./Hysteria2.ts` and `./Ssh.ts`; this
+// Per-protocol URI parsing lives in `./HyTwo.ts` and `./Ssh.ts`; this
 // module unions their link codecs into one subscription document.
 
 export class SubscriptionError extends TaggedMessageError<SubscriptionError>()(
@@ -21,24 +21,21 @@ export class SubscriptionError extends TaggedMessageError<SubscriptionError>()(
 ) {}
 
 export {
-  Hysteria2Link,
-  Hysteria2Outbound,
-  Hysteria2Parts,
-  Hysteria2UrlParts,
+  HyTwoLink,
+  HyTwoOutbound,
+  HyTwoParts,
+  HyTwoUrlParts,
   SshLink,
   SshOutbound,
   SshParts,
   SshUrlParts,
 }
 
-export const SubscriptionOutbound = Schema.Union([
-  Hysteria2Outbound,
-  SshOutbound,
-])
+export const SubscriptionOutbound = Schema.Union([HyTwoOutbound, SshOutbound])
 
-export type SubscriptionOutbound = Hysteria2Outbound | SshOutbound
+export type SubscriptionOutbound = HyTwoOutbound | SshOutbound
 
-export const SubscriptionLink = Schema.Union([Hysteria2Link, SshLink])
+export const SubscriptionLink = Schema.Union([HyTwoLink, SshLink])
 
 const splitLines = SchemaGetter.split<string>({ separator: '\n' })
 const nonBlankLines = SchemaGetter.transform<

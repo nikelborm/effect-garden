@@ -32,7 +32,7 @@ const ObfsOptions = Schema.Struct({
   password: Schema.optionalKey(Schema.String),
 })
 
-export const Hysteria2Outbound = Schema.Struct({
+export const HyTwoOutbound = Schema.Struct({
   type: Schema.Literal('hysteria2'),
   tag: Schema.String,
   server: Schema.String,
@@ -42,12 +42,11 @@ export const Hysteria2Outbound = Schema.Struct({
   obfs: Schema.optionalKey(ObfsOptions),
 })
 
-export interface Hysteria2Outbound
-  extends Identity<typeof Hysteria2Outbound.Type> {}
+export interface HyTwoOutbound extends Identity<typeof HyTwoOutbound.Type> {}
 
 // Query struct, decoded from the link's URLSearchParams by the UrlParts
 // schema below (via Schema.fromURLSearchParams).
-const Hysteria2Query = Schema.Struct({
+const HyTwoQuery = Schema.Struct({
   sni: Schema.optionalKey(Schema.String),
   vcn: Schema.optionalKey(Schema.String),
   alpn: Schema.optionalKey(Schema.String),
@@ -60,25 +59,26 @@ const Hysteria2Query = Schema.Struct({
 // Raw URL parts. The Encoded side is what a URL directly provides (raw
 // username/fragment, the URLSearchParams instance); the field schemas do
 // the %-decoding and query parsing, failing with typed schema issues.
-export const Hysteria2UrlParts = Schema.Struct({
+export const HyTwoUrlParts = Schema.Struct({
   hostname: Schema.String,
   port: Schema.String,
   username: Schema.StringFromUriComponent,
   fragment: Schema.optionalKey(Schema.StringFromUriComponent),
-  query: Schema.fromURLSearchParams(Hysteria2Query),
+  query: Schema.fromURLSearchParams(HyTwoQuery),
 })
 
-export interface Hysteria2UrlParts
-  extends Identity<typeof Hysteria2UrlParts.Type> {}
+export interface HyTwoUrlParts extends Identity<typeof HyTwoUrlParts.Type> {}
+export interface HyTwoUrlPartsEncoded
+  extends Identity<typeof HyTwoUrlParts.Encoded> {}
 
 // Flat wire parts: hostname renamed to server, username to password,
 // fragment (or hostname) to tag, query fields lifted and obfs nested.
-const Hysteria2ObfsParts = Schema.Struct({
+const HyTwoObfsParts = Schema.Struct({
   type: Schema.String,
   password: Schema.optionalKey(Schema.String),
 })
 
-export const Hysteria2Parts = Schema.Struct({
+export const HyTwoParts = Schema.Struct({
   server: Schema.String,
   port: Schema.String,
   password: Schema.String,
@@ -88,18 +88,18 @@ export const Hysteria2Parts = Schema.Struct({
   alpn: Schema.optionalKey(Schema.String),
   certificatePublicKeySha256: Schema.optionalKey(Schema.String),
   insecure: Schema.optionalKey(Schema.String),
-  obfs: Schema.optionalKey(Hysteria2ObfsParts),
+  obfs: Schema.optionalKey(HyTwoObfsParts),
 })
 
-export interface Hysteria2Parts extends Identity<typeof Hysteria2Parts.Type> {}
+export interface HyTwoParts extends Identity<typeof HyTwoParts.Type> {}
 
 // URL <-> UrlParts getters. Decoding is pure extraction to the Encoded
 // side. Encoding builds the href string purely (Encoded username,
 // fragment and query are already %-encoded) and lets the built-in
 // urlFromString decode getter parse it, so an invalid host/port fails
 // as a typed issue instead of a thrown `new URL`.
-const hysteria2UrlPartsFromUrl = SchemaGetter.transform<
-  typeof Hysteria2UrlParts.Encoded,
+const hyTwoUrlPartsEncodedFromUrl = SchemaGetter.transform<
+  typeof HyTwoUrlParts.Encoded,
   URL
 >(url => ({
   hostname: url.hostname,
@@ -109,9 +109,9 @@ const hysteria2UrlPartsFromUrl = SchemaGetter.transform<
   query: url.searchParams,
 }))
 
-const hrefFromHysteria2UrlParts = SchemaGetter.transform<
+const hrefStringFromHyTwoUrlParts = SchemaGetter.transform<
   string,
-  typeof Hysteria2UrlParts.Encoded
+  typeof HyTwoUrlParts.Encoded
 >(parts => {
   const query = parts.query.toString()
   const segments = ['hysteria2://', parts.username, '@', parts.hostname]
@@ -121,15 +121,15 @@ const hrefFromHysteria2UrlParts = SchemaGetter.transform<
   return segments.join('')
 })
 
-const urlFromHysteria2UrlParts = SchemaGetter.compose(
-  hrefFromHysteria2UrlParts,
+const urlFromHyTwoUrlParts = SchemaGetter.compose(
+  hrefStringFromHyTwoUrlParts,
   SchemaTransformation.urlFromString.decode,
-)
+) as SchemaGetter.Getter<URL, HyTwoUrlPartsEncoded, never>
 
 // UrlParts <-> Parts getters: pure renaming, tag fallback, obfs nesting.
-const hysteria2PartsFromUrlParts = SchemaGetter.transform<
-  Hysteria2Parts,
-  Hysteria2UrlParts
+const hyTwoPartsFromHyTwoUrlParts = SchemaGetter.transform<
+  HyTwoParts,
+  HyTwoUrlParts
 >(parts => {
   const q = parts.query
   const obfsType = q.obfs
@@ -157,9 +157,9 @@ const hysteria2PartsFromUrlParts = SchemaGetter.transform<
   }
 })
 
-const hysteria2UrlPartsFromParts = SchemaGetter.transform<
-  Hysteria2UrlParts,
-  Hysteria2Parts
+const hyTwoUrlPartsFromHyTwoParts = SchemaGetter.transform<
+  HyTwoUrlParts,
+  HyTwoParts
 >(parts => {
   const obfs = parts.obfs
   return {
@@ -190,9 +190,9 @@ const hysteria2UrlPartsFromParts = SchemaGetter.transform<
 })
 
 // Parts <-> outbound getters: pure defaults, fallbacks and conditionals.
-const hysteria2OutboundFromParts = SchemaGetter.transform<
-  Hysteria2Outbound,
-  Hysteria2Parts
+const hyTwoOutboundFromHyTwoParts = SchemaGetter.transform<
+  HyTwoOutbound,
+  HyTwoParts
 >(parts => {
   const pin = parts.certificatePublicKeySha256
   const insecure = parts.insecure
@@ -219,9 +219,9 @@ const hysteria2OutboundFromParts = SchemaGetter.transform<
   }
 })
 
-const hysteria2PartsFromOutbound = SchemaGetter.transform<
-  Hysteria2Parts,
-  Hysteria2Outbound
+const hyTwoPartsFromHyTwoOutbound = SchemaGetter.transform<
+  HyTwoParts,
+  HyTwoOutbound
 >(outbound => {
   const alpn = outbound.tls.alpn?.[0]
   const pin = outbound.tls.certificate_public_key_sha256?.[0]
@@ -256,35 +256,45 @@ const LinkUrl = Schema.Trim.pipe(
   Schema.decodeTo(Schema.URL, SchemaTransformation.urlFromString),
 )
 
-const isHysteria2Url = Schema.makeFilter(
+const isHyTwoUrl = Schema.makeFilter(
   (url: URL) =>
     (url.protocol === 'hysteria2:' || url.protocol === 'hy2:') &&
     url.hostname !== '',
   { expected: 'a hysteria2:// or hy2:// link' },
 )
 
-export const Hysteria2Link = LinkUrl.pipe(
-  Schema.check(isHysteria2Url),
+export const HyTwoLink = LinkUrl.pipe(
+  Schema.check(isHyTwoUrl),
   Schema.decodeTo(
-    Hysteria2UrlParts,
+    HyTwoUrlParts,
     SchemaTransformation.makeTransformation({
-      decode: hysteria2UrlPartsFromUrl,
-      encode: urlFromHysteria2UrlParts,
+      decode: hyTwoUrlPartsEncodedFromUrl,
+      encode: urlFromHyTwoUrlParts,
     }),
   ),
   Schema.decodeTo(
-    Hysteria2Parts,
+    HyTwoParts,
     SchemaTransformation.makeTransformation({
-      decode: hysteria2PartsFromUrlParts,
-      encode: hysteria2UrlPartsFromParts,
+      decode: hyTwoPartsFromHyTwoUrlParts,
+      encode: hyTwoUrlPartsFromHyTwoParts,
     }),
   ),
   Schema.decodeTo(
-    Hysteria2Outbound,
+    HyTwoOutbound,
     SchemaTransformation.makeTransformation({
-      decode: hysteria2OutboundFromParts,
-      encode: hysteria2PartsFromOutbound,
+      decode: hyTwoOutboundFromHyTwoParts,
+      encode: hyTwoPartsFromHyTwoOutbound,
     }),
   ),
   Schema.revealCodec,
+)
+
+const test1 = SchemaGetter.compose(
+  hyTwoPartsFromHyTwoOutbound,
+  hyTwoUrlPartsFromHyTwoParts,
+)
+
+const test2 = SchemaGetter.compose(
+  hyTwoPartsFromHyTwoUrlParts,
+  hyTwoOutboundFromHyTwoParts,
 )

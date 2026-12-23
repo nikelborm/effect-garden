@@ -7,7 +7,7 @@ import * as Schema from 'effect/Schema'
 
 import type { RouteRuleConfig, UserConfig } from './Config.ts'
 import { sha256Hex } from './Hash.ts'
-import { Hysteria2Outbound } from './Hysteria2.ts'
+import { HyTwoOutbound } from './Hysteria2.ts'
 import { SshOutbound } from './Ssh.ts'
 import type { SubscriptionOutbound } from './Subscription.ts'
 
@@ -38,14 +38,14 @@ export const DirectOutbound = Schema.Struct({
 export interface DirectOutbound extends Identity<typeof DirectOutbound.Type> {}
 
 export const Outbound = Schema.Union([
-  Hysteria2Outbound,
+  HyTwoOutbound,
   SshOutbound,
   SelectorOutbound,
   DirectOutbound,
 ])
 
 export type Outbound =
-  Hysteria2Outbound | SshOutbound | SelectorOutbound | DirectOutbound
+  HyTwoOutbound | SshOutbound | SelectorOutbound | DirectOutbound
 
 export const TunInbound = Schema.Struct({
   type: Schema.Literal('tun'),
