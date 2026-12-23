@@ -27,6 +27,56 @@ const method = fn`Process`
 //   runCapture`systemctl is-active ${singBoxUnitName}`
 //   runCaptureOrEcho`${singBoxPath} check --config ${configPath}`
 
+export const runCapture = (
+  templates: TemplateStringsArray,
+  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
+) => runCaptureCommand(ChildProcess.make(templates, ...expressions))
+
+export const runCaptureOrEcho = (
+  templates: TemplateStringsArray,
+  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
+) =>
+  Effect.orElseSucceed(
+    runCapture(templates, ...expressions),
+    (): CaptureResult => ({
+      code: -1,
+      stdout: '',
+      stderr: 'spawn failed',
+    }),
+  )
+
+export const runInherit = (
+  templates: TemplateStringsArray,
+  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
+) =>
+  runInheritCommand(
+    ChildProcess.make(inheritOptions)(templates, ...expressions),
+  )
+
+export const runInheritChecked = (
+  templates: TemplateStringsArray,
+  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
+) =>
+  runInheritCheckedCommand(
+    ChildProcess.make(inheritOptions)(templates, ...expressions),
+  )
+
+// PATH lookup (the manager always finds sing-box this way; how it got into
+// PATH — SagerNet APT — is the install helper's business, not the daemon's).
+export const { findInPath } = method('findInPath')(function* (name: string) {
+  const { inPath } = yield* Paths
+  const fs = yield* FileSystem.FileSystem
+  const pathEnv = yield* Config.option(Config.String(PATH_ENV_NAME))
+  const dirs = Option.getOrElse(pathEnv, () => '')
+    .split(':')
+    .filter(dir => dir !== '')
+  for (const dir of dirs) {
+    const candidate = inPath(dir, name)
+    if (yield* fs.exists(candidate)) return Option.some(candidate)
+  }
+  return Option.none<string>()
+})
+
 export class ProcessError extends TaggedMessageError<ProcessError>()(
   'ProcessError',
 ) {}
@@ -60,24 +110,6 @@ const { runCaptureCommand } = method('runCaptureCommand')(function* (
   return { code: Number(code), stdout, stderr } satisfies CaptureResult
 }, Effect.scoped)
 
-export const runCapture = (
-  templates: TemplateStringsArray,
-  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
-) => runCaptureCommand(ChildProcess.make(templates, ...expressions))
-
-export const runCaptureOrEcho = (
-  templates: TemplateStringsArray,
-  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
-) =>
-  Effect.orElseSucceed(
-    runCapture(templates, ...expressions),
-    (): CaptureResult => ({
-      code: -1,
-      stdout: '',
-      stderr: 'spawn failed',
-    }),
-  )
-
 const inheritOptions = {
   stdin: 'inherit',
   stdout: 'inherit',
@@ -91,14 +123,6 @@ const { runInheritCommand } = method('runInheritCommand')(function* (
   return Number(yield* handle.exitCode)
 }, Effect.scoped)
 
-export const runInherit = (
-  templates: TemplateStringsArray,
-  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
-) =>
-  runInheritCommand(
-    ChildProcess.make(inheritOptions)(templates, ...expressions),
-  )
-
 const { runInheritCheckedCommand } = method('runInheritCheckedCommand')(
   function* (command: ChildProcess.StandardCommand) {
     const code = yield* runInheritCommand(command)
@@ -106,27 +130,3 @@ const { runInheritCheckedCommand } = method('runInheritCheckedCommand')(
       return yield* ProcessError.fromMessage`${[command.command, ...command.args].join(' ')} exited with ${code}`
   },
 )
-
-export const runInheritChecked = (
-  templates: TemplateStringsArray,
-  ...expressions: ReadonlyArray<CommandLine.TemplateExpression>
-) =>
-  runInheritCheckedCommand(
-    ChildProcess.make(inheritOptions)(templates, ...expressions),
-  )
-
-// PATH lookup (the manager always finds sing-box this way; how it got into
-// PATH — SagerNet APT — is the install helper's business, not the daemon's).
-export const { findInPath } = method('findInPath')(function* (name: string) {
-  const { inPath } = yield* Paths
-  const fs = yield* FileSystem.FileSystem
-  const pathEnv = yield* Config.option(Config.String(PATH_ENV_NAME))
-  const dirs = Option.getOrElse(pathEnv, () => '')
-    .split(':')
-    .filter(dir => dir !== '')
-  for (const dir of dirs) {
-    const candidate = inPath(dir, name)
-    if (yield* fs.exists(candidate)) return Option.some(candidate)
-  }
-  return Option.none<string>()
-})

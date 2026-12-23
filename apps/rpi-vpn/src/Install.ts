@@ -15,27 +15,9 @@ import { findInPath, runCaptureOrEcho, runInheritChecked } from './Process.ts'
 
 const method = fn`Install`
 
-export class InstallError extends TaggedMessageError<InstallError>()(
-  'InstallError',
-) {}
-
 // Install helpers: these only *navigate* the one-time system setup (apt repo,
 // systemd units). Ongoing sing-box upgrades stay external (apt), and the
 // manager only ever looks the binary up in PATH.
-
-// Stage content in a scoped temp file, then install it with sudo cp: the
-// temp must outlive the copy, hence the inner scope.
-const { stageAndSudoCp } = method('stageAndSudoCp')(function* (
-  content: string,
-  destPath: string,
-  prefix: string,
-  suffix: string,
-) {
-  const fs = yield* FileSystem.FileSystem
-  const tmp = yield* fs.makeTempFileScoped({ prefix, suffix })
-  yield* fs.writeFileString(tmp, content)
-  yield* runInheritChecked`sudo cp ${tmp} ${destPath}`
-}, Effect.scoped)
 
 export const { installSingBox } = method('installSingBox')(function* () {
   const {
@@ -76,38 +58,6 @@ Signed-By: ${sagernetKeyFilePath}
   const version = yield* runCaptureOrEcho`${found.value} version`
   yield* Effect.logInfo(`sing-box installed: ${version.stdout.split('\n')[0]}`)
 }, Effect.scoped)
-
-// Both units share this skeleton; they differ in ordering relations, type,
-// the lines around ExecStart, and the CLI command they run.
-const renderUnit = (
-  paths: PathsValue,
-  unit: {
-    readonly description: string
-    readonly relations: ReadonlyArray<string>
-    readonly type: string
-    readonly afterType: ReadonlyArray<string>
-    readonly command: string
-    readonly afterExec: ReadonlyArray<string>
-  },
-): string =>
-  [
-    '[Unit]',
-    `Description=${unit.description}`,
-    ...unit.relations,
-    '',
-    '[Service]',
-    `Type=${unit.type}`,
-    ...unit.afterType,
-    `Environment=${RPI_VPN_CONFIG_ENV_NAME}=${paths.configFilePath}`,
-    `Environment=${RPI_VPN_STATE_DIR_ENV_NAME}=${paths.stateDirPath}`,
-    `WorkingDirectory=${paths.projectDirPath}`,
-    `ExecStart=${process.execPath} run ${paths.mainTsPath} ${unit.command}`,
-    ...unit.afterExec,
-    '',
-    '[Install]',
-    `WantedBy=${paths.multiUserTargetName}`,
-    '',
-  ].join('\n')
 
 export const { installSystemd } = method('installSystemd')(function* () {
   const paths = yield* Paths
@@ -205,3 +155,53 @@ export const { installSystemd } = method('installSystemd')(function* () {
         `then: sudo systemctl enable --now ${managerUnitName}`,
     )
 }, Effect.scoped)
+
+export class InstallError extends TaggedMessageError<InstallError>()(
+  'InstallError',
+) {}
+
+// Stage content in a scoped temp file, then install it with sudo cp: the
+// temp must outlive the copy, hence the inner scope.
+const { stageAndSudoCp } = method('stageAndSudoCp')(function* (
+  content: string,
+  destPath: string,
+  prefix: string,
+  suffix: string,
+) {
+  const fs = yield* FileSystem.FileSystem
+  const tmp = yield* fs.makeTempFileScoped({ prefix, suffix })
+  yield* fs.writeFileString(tmp, content)
+  yield* runInheritChecked`sudo cp ${tmp} ${destPath}`
+}, Effect.scoped)
+
+// Both units share this skeleton; they differ in ordering relations, type,
+// the lines around ExecStart, and the CLI command they run.
+const renderUnit = (
+  paths: PathsValue,
+  unit: {
+    readonly description: string
+    readonly relations: ReadonlyArray<string>
+    readonly type: string
+    readonly afterType: ReadonlyArray<string>
+    readonly command: string
+    readonly afterExec: ReadonlyArray<string>
+  },
+): string =>
+  [
+    '[Unit]',
+    `Description=${unit.description}`,
+    ...unit.relations,
+    '',
+    '[Service]',
+    `Type=${unit.type}`,
+    ...unit.afterType,
+    `Environment=${RPI_VPN_CONFIG_ENV_NAME}=${paths.configFilePath}`,
+    `Environment=${RPI_VPN_STATE_DIR_ENV_NAME}=${paths.stateDirPath}`,
+    `WorkingDirectory=${paths.projectDirPath}`,
+    `ExecStart=${process.execPath} run ${paths.mainTsPath} ${unit.command}`,
+    ...unit.afterExec,
+    '',
+    '[Install]',
+    `WantedBy=${paths.multiUserTargetName}`,
+    '',
+  ].join('\n')

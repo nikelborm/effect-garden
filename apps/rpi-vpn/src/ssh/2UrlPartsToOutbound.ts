@@ -11,33 +11,6 @@ import {
 } from '../common.ts'
 import type { SshUrlParts } from './1LinkBaseToUrlParts.ts'
 
-// ssh sing-box outbound (upstream 1.14 schema) produced directly from the
-// subscription URI's UrlParts.
-//
-// Mapping notes, derived by diffing Throne's parsed profiles against the raw
-// subscription URIs they came from:
-// - ssh: `private_key`/`host_key` query values are base64-encoded PEM /
-//   authorized_keys line; both are decoded back to the plain forms sing-box
-//   expects.
-export const SshOutbound = Schema.Struct({
-  type: Schema.Literal('ssh'),
-  ...outboundCommonFields,
-  user: Schema.String,
-  private_key: Schema.String,
-  host_key: Schema.Array(Schema.String),
-})
-
-export interface SshOutboundType extends Identity<typeof SshOutbound.Type> {}
-
-const encodeBase64 = (value: string): string =>
-  Buffer.from(value, 'utf8').toString('base64')
-
-const maybeBase64Decode = (value: string): string => {
-  if (!/^[A-Za-z0-9+/=\s]+$/.test(value)) return value
-  const decoded = Buffer.from(value, 'base64').toString('utf8')
-  return decoded.includes('BEGIN') || decoded.includes('ssh-') ? decoded : value
-}
-
 // UrlParts <-> outbound getters: pure renaming, tag fallback, resolved user,
 // base64 key decoding, defaults and conditionals.
 const sshOutboundFromUrlParts = SchemaGetter.transform<
@@ -81,3 +54,30 @@ export const sshOutboundFromUrlPartsTransformation =
     decode: sshOutboundFromUrlParts,
     encode: sshUrlPartsFromOutbound,
   })
+
+// ssh sing-box outbound (upstream 1.14 schema) produced directly from the
+// subscription URI's UrlParts.
+//
+// Mapping notes, derived by diffing Throne's parsed profiles against the raw
+// subscription URIs they came from:
+// - ssh: `private_key`/`host_key` query values are base64-encoded PEM /
+//   authorized_keys line; both are decoded back to the plain forms sing-box
+//   expects.
+export const SshOutbound = Schema.Struct({
+  type: Schema.Literal('ssh'),
+  ...outboundCommonFields,
+  user: Schema.String,
+  private_key: Schema.String,
+  host_key: Schema.Array(Schema.String),
+})
+
+export interface SshOutboundType extends Identity<typeof SshOutbound.Type> {}
+
+const encodeBase64 = (value: string): string =>
+  Buffer.from(value, 'utf8').toString('base64')
+
+const maybeBase64Decode = (value: string): string => {
+  if (!/^[A-Za-z0-9+/=\s]+$/.test(value)) return value
+  const decoded = Buffer.from(value, 'base64').toString('utf8')
+  return decoded.includes('BEGIN') || decoded.includes('ssh-') ? decoded : value
+}

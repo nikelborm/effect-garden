@@ -25,78 +25,6 @@ import {
 // rejects it, and the two `next-line` suppressions cannot stack. Config
 // sidesteps the conflict; it makes resolution Effectful, and the layer
 // construction is where it runs (once per command invocation).
-
-export interface PathsOverrides {
-  readonly configFilePath?: string | undefined
-  readonly stateDirPath?: string | undefined
-  readonly projectDirPath?: string | undefined
-}
-
-export interface PathsValue {
-  readonly configFilePath: string
-  readonly configDirPath: string
-  readonly configFileName: string
-  readonly stateDirPath: string
-  readonly projectDirPath: string
-  readonly mainTsPath: string
-  readonly mainTsName: string
-  readonly exampleConfigFilePath: string
-  readonly exampleConfigFileName: string
-  readonly enabledFilePath: string
-  readonly enabledName: string
-  readonly singBoxConfigFilePath: string
-  readonly singBoxConfigName: string
-  readonly singBoxPidFilePath: string
-  readonly singBoxPidName: string
-  readonly runningHashFilePath: string
-  readonly runningHashName: string
-  readonly desiredHashFilePath: string
-  readonly desiredHashName: string
-  readonly cacheDbFilePath: string
-  readonly cacheDbName: string
-  readonly lastUpdateFilePath: string
-  readonly lastUpdateName: string
-  readonly subscriptionUrlFilePath: string
-  readonly subscriptionUrlName: string
-  readonly subscriptionTxtFilePath: string
-  readonly subscriptionTxtName: string
-  readonly killSwitchActiveFilePath: string
-  readonly killSwitchActiveName: string
-  readonly killSwitchHashFilePath: string
-  readonly killSwitchHashName: string
-  readonly killSwitchNftFilePath: string
-  readonly killSwitchNftName: string
-  readonly systemConfigDirPath: string
-  readonly rootConfigFilePath: string
-  readonly aptKeyringsDirPath: string
-  readonly sagernetKeyFilePath: string
-  readonly sagernetKeyName: string
-  readonly aptSourcesListDirPath: string
-  readonly sagernetSourcesFilePath: string
-  readonly sagernetSourcesName: string
-  readonly systemdSystemDirPath: string
-  readonly managerUnitFilePath: string
-  readonly managerUnitName: string
-  readonly killSwitchUnitFilePath: string
-  readonly killSwitchUnitName: string
-  readonly singBoxUnitName: string
-  readonly stockSingBoxUnitName: string
-  readonly networkOnlineTargetName: string
-  readonly networkPreTargetName: string
-  readonly multiUserTargetName: string
-  readonly singBoxBinaryName: string
-  readonly singBoxUserName: string
-  readonly sagernetSourcesTmpPrefix: string
-  readonly sagernetSourcesTmpSuffix: string
-  readonly configTmpPrefix: string
-  readonly configTmpSuffix: string
-  readonly managerUnitTmpPrefix: string
-  readonly killSwitchUnitTmpPrefix: string
-  readonly serviceTmpSuffix: string
-  readonly tunInterfacePath: (name: string) => string
-  readonly inPath: (dir: string, name: string) => string
-}
-
 export class Paths extends Context.Service<Paths, PathsValue>()(
   '@evadev/rpi-vpn/Paths',
 ) {
@@ -251,6 +179,77 @@ export class Paths extends Context.Service<Paths, PathsValue>()(
         }
       }),
     )
+}
+
+export interface PathsValue {
+  readonly configFilePath: string
+  readonly configDirPath: string
+  readonly configFileName: string
+  readonly stateDirPath: string
+  readonly projectDirPath: string
+  readonly mainTsPath: string
+  readonly mainTsName: string
+  readonly exampleConfigFilePath: string
+  readonly exampleConfigFileName: string
+  readonly enabledFilePath: string
+  readonly enabledName: string
+  readonly singBoxConfigFilePath: string
+  readonly singBoxConfigName: string
+  readonly singBoxPidFilePath: string
+  readonly singBoxPidName: string
+  readonly runningHashFilePath: string
+  readonly runningHashName: string
+  readonly desiredHashFilePath: string
+  readonly desiredHashName: string
+  readonly cacheDbFilePath: string
+  readonly cacheDbName: string
+  readonly lastUpdateFilePath: string
+  readonly lastUpdateName: string
+  readonly subscriptionUrlFilePath: string
+  readonly subscriptionUrlName: string
+  readonly subscriptionTxtFilePath: string
+  readonly subscriptionTxtName: string
+  readonly killSwitchActiveFilePath: string
+  readonly killSwitchActiveName: string
+  readonly killSwitchHashFilePath: string
+  readonly killSwitchHashName: string
+  readonly killSwitchNftFilePath: string
+  readonly killSwitchNftName: string
+  readonly systemConfigDirPath: string
+  readonly rootConfigFilePath: string
+  readonly aptKeyringsDirPath: string
+  readonly sagernetKeyFilePath: string
+  readonly sagernetKeyName: string
+  readonly aptSourcesListDirPath: string
+  readonly sagernetSourcesFilePath: string
+  readonly sagernetSourcesName: string
+  readonly systemdSystemDirPath: string
+  readonly managerUnitFilePath: string
+  readonly managerUnitName: string
+  readonly killSwitchUnitFilePath: string
+  readonly killSwitchUnitName: string
+  readonly singBoxUnitName: string
+  readonly stockSingBoxUnitName: string
+  readonly networkOnlineTargetName: string
+  readonly networkPreTargetName: string
+  readonly multiUserTargetName: string
+  readonly singBoxBinaryName: string
+  readonly singBoxUserName: string
+  readonly sagernetSourcesTmpPrefix: string
+  readonly sagernetSourcesTmpSuffix: string
+  readonly configTmpPrefix: string
+  readonly configTmpSuffix: string
+  readonly managerUnitTmpPrefix: string
+  readonly killSwitchUnitTmpPrefix: string
+  readonly serviceTmpSuffix: string
+  readonly tunInterfacePath: (name: string) => string
+  readonly inPath: (dir: string, name: string) => string
+}
+
+export interface PathsOverrides {
+  readonly configFilePath?: string | undefined
+  readonly stateDirPath?: string | undefined
+  readonly projectDirPath?: string | undefined
 }
 
 // Small state files (hashes, markers, records) are read tolerantly

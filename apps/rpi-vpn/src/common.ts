@@ -15,39 +15,6 @@ export const LinkUrl = Schema.Trim.pipe(
   Schema.decodeTo(Schema.URL, SchemaTransformation.urlFromString),
 )
 
-// The fields every protocol's UrlParts Encoded side shares. Decoding is
-// pure extraction from the URL; encoding builds the href string purely
-// (Encoded username, fragment and query are already %-encoded) and lets the
-// built-in urlFromString decode getter parse it, so an invalid host/port
-// fails as a typed issue instead of a thrown `new URL`.
-export interface UrlPartsEncodedBase {
-  readonly hostname: string
-  readonly port: string
-  readonly username: string
-  readonly fragment?: string
-  readonly query: URLSearchParams
-}
-
-export const urlPartsBaseFromUrl = (url: URL): UrlPartsEncodedBase => ({
-  hostname: url.hostname,
-  port: url.port,
-  username: url.username,
-  ...(url.hash !== '' ? { fragment: url.hash.slice(1) } : {}),
-  query: url.searchParams,
-})
-
-export const hrefFromUrlParts = (
-  scheme: string,
-  parts: UrlPartsEncodedBase,
-): string => {
-  const query = parts.query.toString()
-  const segments = [scheme, parts.username, '@', parts.hostname]
-  if (parts.port !== '') segments.push(`:${parts.port}`)
-  if (query !== '') segments.push(`?${query}`)
-  if (parts.fragment !== undefined) segments.push(`#${parts.fragment}`)
-  return segments.join('')
-}
-
 // URL <-> UrlParts getters, parameterized by scheme. A protocol whose
 // decode needs more than extraction (ssh's `userFrom` discriminator) wraps
 // `urlPartsBaseFromUrl` itself instead of using this.
@@ -71,13 +38,35 @@ export const outboundCommonFields = {
   server_port: Schema.Finite,
 }
 
-// The fields every sing-box outbound shares, in both directions:
-// tag falls back to the hostname, and a missing port takes the protocol's
-// default.
-export interface UrlPartsBase {
-  readonly hostname: string
-  readonly port: string
-  readonly fragment?: string
+export const optionalStringArray = Schema.String.pipe(
+  Schema.Array,
+  Schema.optionalKey,
+)
+
+// JSON-string codec with the 2-space pretty printing every persisted JSON
+// file in this app uses (user config, rendered sing-box config,
+// last-update record).
+export const jsonStringCodec = <S extends Schema.Constraint>(schema: S) =>
+  Schema.fromJsonString(schema, { space: 2 })
+
+export const urlPartsBaseFromUrl = (url: URL): UrlPartsEncodedBase => ({
+  hostname: url.hostname,
+  port: url.port,
+  username: url.username,
+  ...(url.hash !== '' ? { fragment: url.hash.slice(1) } : {}),
+  query: url.searchParams,
+})
+
+export const hrefFromUrlParts = (
+  scheme: string,
+  parts: UrlPartsEncodedBase,
+): string => {
+  const query = parts.query.toString()
+  const segments = [scheme, parts.username, '@', parts.hostname]
+  if (parts.port !== '') segments.push(`:${parts.port}`)
+  if (query !== '') segments.push(`?${query}`)
+  if (parts.fragment !== undefined) segments.push(`#${parts.fragment}`)
+  return segments.join('')
 }
 
 export const outboundBaseFromUrlParts = <Type extends string>(
@@ -101,13 +90,24 @@ export const urlPartsBaseFromOutbound = (outbound: {
   fragment: outbound.tag,
 })
 
-export const optionalStringArray = Schema.String.pipe(
-  Schema.Array,
-  Schema.optionalKey,
-)
+// The fields every protocol's UrlParts Encoded side shares. Decoding is
+// pure extraction from the URL; encoding builds the href string purely
+// (Encoded username, fragment and query are already %-encoded) and lets the
+// built-in urlFromString decode getter parse it, so an invalid host/port
+// fails as a typed issue instead of a thrown `new URL`.
+export interface UrlPartsEncodedBase {
+  readonly hostname: string
+  readonly port: string
+  readonly username: string
+  readonly fragment?: string
+  readonly query: URLSearchParams
+}
 
-// JSON-string codec with the 2-space pretty printing every persisted JSON
-// file in this app uses (user config, rendered sing-box config,
-// last-update record).
-export const jsonStringCodec = <S extends Schema.Constraint>(schema: S) =>
-  Schema.fromJsonString(schema, { space: 2 })
+// The fields every sing-box outbound shares, in both directions:
+// tag falls back to the hostname, and a missing port takes the protocol's
+// default.
+export interface UrlPartsBase {
+  readonly hostname: string
+  readonly port: string
+  readonly fragment?: string
+}

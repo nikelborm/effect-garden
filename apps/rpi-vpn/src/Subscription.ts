@@ -18,10 +18,6 @@ import { SshLink } from './ssh/3Link.ts'
 // Per-protocol URI parsing lives in `./hysteria/` and `./ssh/`; this
 // module unions their link codecs into one subscription document.
 
-export class SubscriptionError extends TaggedMessageError<SubscriptionError>()(
-  'SubscriptionError',
-) {}
-
 export {
   HyTwoLink,
   HyTwoOutbound,
@@ -90,3 +86,7 @@ export const decodeSubscriptionDocument =
   Schema.decodeEffect(SubscriptionDocument)
 export const encodeSubscriptionDocument =
   Schema.encodeEffect(SubscriptionDocument)
+
+export class SubscriptionError extends TaggedMessageError<SubscriptionError>()(
+  'SubscriptionError',
+) {}

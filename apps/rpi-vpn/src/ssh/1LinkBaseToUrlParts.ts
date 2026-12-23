@@ -2,6 +2,19 @@ import * as Schema from 'effect/Schema'
 
 import { makeUrlPartsTransformation, urlPartsBaseFromUrl } from '../common.ts'
 
+export const sshUrlPartsTransformation = makeUrlPartsTransformation<
+  typeof SshUrlParts.Encoded
+>('ssh://', url =>
+  url.searchParams.get('user') !== null
+    ? { userFrom: 'query' as const, ...urlPartsBaseFromUrl(url) }
+    : { userFrom: 'username' as const, ...urlPartsBaseFromUrl(url) },
+)
+
+export const isSshUrl = Schema.makeFilter(
+  (url: URL) => url.protocol === 'ssh:' && url.hostname !== '',
+  { expected: 'an ssh:// link' },
+)
+
 const SshQueryWithoutUser = Schema.Struct({
   private_key: Schema.optionalKey(Schema.String),
   host_key: Schema.optionalKey(Schema.String),
@@ -41,16 +54,3 @@ export const SshUrlParts = Schema.Union([
   SshUrlPartsWithQueryUser,
   SshUrlPartsWithUsername,
 ])
-
-export const sshUrlPartsTransformation = makeUrlPartsTransformation<
-  typeof SshUrlParts.Encoded
->('ssh://', url =>
-  url.searchParams.get('user') !== null
-    ? { userFrom: 'query' as const, ...urlPartsBaseFromUrl(url) }
-    : { userFrom: 'username' as const, ...urlPartsBaseFromUrl(url) },
-)
-
-export const isSshUrl = Schema.makeFilter(
-  (url: URL) => url.protocol === 'ssh:' && url.hostname !== '',
-  { expected: 'an ssh:// link' },
-)

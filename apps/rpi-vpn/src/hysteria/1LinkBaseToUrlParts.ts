@@ -4,6 +4,18 @@ import * as Schema from 'effect/Schema'
 
 import { makeUrlPartsTransformation, urlPartsBaseFromUrl } from '../common.ts'
 
+export const HyTwoUrlPartsEncodedFromUrlTransformation =
+  makeUrlPartsTransformation<HyTwoUrlPartsEncoded>('hysteria2://', url =>
+    urlPartsBaseFromUrl(url),
+  )
+
+export const HyTwoUrlFilter = Schema.makeFilter(
+  (url: URL) =>
+    (url.protocol === 'hysteria2:' || url.protocol === 'hy2:') &&
+    url.hostname !== '',
+  { expected: 'a hysteria2:// or hy2:// link' },
+)
+
 // Query struct, decoded from the link's URLSearchParams by the UrlParts
 // schema below (via Schema.fromURLSearchParams).
 const HyTwoQuery = Schema.Struct({
@@ -32,15 +44,3 @@ export interface HyTwoUrlPartsType
 
 export interface HyTwoUrlPartsEncoded
   extends Identity<typeof HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded.Encoded> {}
-
-export const HyTwoUrlPartsEncodedFromUrlTransformation =
-  makeUrlPartsTransformation<HyTwoUrlPartsEncoded>('hysteria2://', url =>
-    urlPartsBaseFromUrl(url),
-  )
-
-export const HyTwoUrlFilter = Schema.makeFilter(
-  (url: URL) =>
-    (url.protocol === 'hysteria2:' || url.protocol === 'hy2:') &&
-    url.hostname !== '',
-  { expected: 'a hysteria2:// or hy2:// link' },
-)

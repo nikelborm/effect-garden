@@ -49,8 +49,6 @@ import {
 
 const method = fn`main`
 
-export class CliError extends TaggedMessageError<CliError>()('CliError') {}
-
 const pathFlags = {
   config: Flag.String('config').pipe(
     Flag.withDescription(
@@ -333,6 +331,8 @@ const installCommand = Command.make('install').pipe(
   ),
   Command.withSubcommands([installSingBoxCommand, installSystemdCommand]),
 )
+
+export class CliError extends TaggedMessageError<CliError>()('CliError') {}
 
 const root = Command.make('rpi-vpn').pipe(
   Command.withDescription(

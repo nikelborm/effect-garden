@@ -12,41 +12,6 @@ import {
 } from '../common.ts'
 import type { HyTwoUrlPartsType } from './1LinkBaseToUrlParts.ts'
 
-// hysteria2 sing-box outbound (upstream 1.14 schema) produced directly from
-// the subscription URI's UrlParts.
-//
-// Mapping notes, derived by diffing Throne's parsed profiles against the raw
-// subscription URIs they came from:
-// - hysteria2: password is the URI *username*; obfs-password is the salamander
-//   password; tls.server_name is `sni` (her links also carry it as `vcn`).
-//   `pinSHA256` is the *certificate* SHA-256 as hex — Throne converts it to a
-//   base64 list under tls.certificate_sha256, a field upstream sing-box no
-//   longer accepts. `tls_certificate_public_key_sha256` is identical in both
-//   and is the pin upstream kept, so only that one is emitted.
-const TlsOptions = Schema.Struct({
-  enabled: Schema.Boolean,
-  server_name: Schema.optionalKey(Schema.String),
-  alpn: optionalStringArray,
-  certificate_public_key_sha256: optionalStringArray,
-  insecure: Schema.optionalKey(Schema.Boolean),
-})
-
-const ObfsOptions = Schema.Struct({
-  type: Schema.String,
-  password: Schema.optionalKey(Schema.String),
-})
-
-export const HyTwoOutbound = Schema.Struct({
-  type: Schema.Literal('hysteria2'),
-  ...outboundCommonFields,
-  password: Schema.String,
-  tls: TlsOptions,
-  obfs: Schema.optionalKey(ObfsOptions),
-})
-
-export interface HyTwoOutboundType
-  extends Identity<typeof HyTwoOutbound.Type> {}
-
 // UrlParts <-> outbound getters: pure renaming, tag fallback, lifted query
 // fields, obfs nesting, defaults and conditionals.
 const HyTwoOutboundTypeFromHyTwoUrlPartsType = SchemaGetter.transform<
@@ -111,3 +76,38 @@ export const HyTwoOutboundTypeFromHyTwoUrlPartsTypeTransformation =
     decode: HyTwoOutboundTypeFromHyTwoUrlPartsType,
     encode: HyTwoUrlPartsTypeFromHyTwoOutboundType,
   })
+
+// hysteria2 sing-box outbound (upstream 1.14 schema) produced directly from
+// the subscription URI's UrlParts.
+//
+// Mapping notes, derived by diffing Throne's parsed profiles against the raw
+// subscription URIs they came from:
+// - hysteria2: password is the URI *username*; obfs-password is the salamander
+//   password; tls.server_name is `sni` (her links also carry it as `vcn`).
+//   `pinSHA256` is the *certificate* SHA-256 as hex — Throne converts it to a
+//   base64 list under tls.certificate_sha256, a field upstream sing-box no
+//   longer accepts. `tls_certificate_public_key_sha256` is identical in both
+//   and is the pin upstream kept, so only that one is emitted.
+const TlsOptions = Schema.Struct({
+  enabled: Schema.Boolean,
+  server_name: Schema.optionalKey(Schema.String),
+  alpn: optionalStringArray,
+  certificate_public_key_sha256: optionalStringArray,
+  insecure: Schema.optionalKey(Schema.Boolean),
+})
+
+const ObfsOptions = Schema.Struct({
+  type: Schema.String,
+  password: Schema.optionalKey(Schema.String),
+})
+
+export const HyTwoOutbound = Schema.Struct({
+  type: Schema.Literal('hysteria2'),
+  ...outboundCommonFields,
+  password: Schema.String,
+  tls: TlsOptions,
+  obfs: Schema.optionalKey(ObfsOptions),
+})
+
+export interface HyTwoOutboundType
+  extends Identity<typeof HyTwoOutbound.Type> {}

@@ -17,13 +17,219 @@ import { SshOutbound, type SshOutboundType } from './ssh/2UrlPartsToOutbound.ts'
 
 const method = fn`SingBox`
 
-// Minimal upstream sing-box (1.14) config shapes we emit. Field spellings
-// here follow upstream, not Throne's fork (which targets a patched 1.11).
+export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
+  config: UserConfig,
+  outbounds: ReadonlyArray<SubscriptionOutbound>,
+  cacheFile: string,
+) {
+  const profileNames = outbounds.map(outbound => outbound.tag)
+  if (!profileNames.includes(config.selectedProfile))
+    return yield* SingBoxError.fromMessage`selected profile "${config.selectedProfile}" not in subscription (available: ${profileNames.join(', ')})`
+
+  const collectedRuleSets = new Map<string, RemoteRuleSet>()
+  const routeRules: Array<RouteRule> = [{ action: 'sniff' }]
+  // No hosts/predefined DNS rule: upstream's hosts transport NXDOMAINs
+  // whatever it cannot answer (Throne gates it with a fork-only field), so
+  // an unconditional rule here would break all resolution. dns-local
+  // (system resolver, incl. /etc/hosts) covers localhost instead.
+  const dnsRules: Array<DnsRule> = []
+  for (const rule of config.rules) {
+    routeRules.push(...(yield* splitRule(rule, config, collectedRuleSets)))
+    // Mirror direct/proxy sites into DNS so their names resolve through the
+    // matching resolver instead of always through the remote one (Throne's
+    // generated-DNS behaviour, kept deliberately).
+    const server = rule.outbound === 'proxy' ? 'dns-remote-0' : 'dns-local'
+    if (rule.domainSuffix.length > 0)
+      dnsRules.push({
+        action: 'route',
+        server,
+        domain_suffix: rule.domainSuffix,
+      })
+    const geosites = rule.ruleSet.filter(entry => entry.startsWith('geosite-'))
+    if (geosites.length > 0)
+      dnsRules.push({
+        action: 'route',
+        server,
+        rule_set: yield* resolveRuleSets(geosites, config, collectedRuleSets),
+      })
+  }
+
+  const directIpCidrs = config.rules
+    .filter(rule => rule.outbound === 'direct')
+    .flatMap(rule => rule.ipCidr.map(toPrefix))
+  const routeExclude = dedupe(
+    [...config.privateCidrs, ...config.lanCidrs, ...directIpCidrs].map(
+      toPrefix,
+    ),
+  )
+
+  const remotes = yield* remoteDnsServers(config)
+  const firstRemote = remotes[0]
+  if (firstRemote === undefined)
+    return yield* SingBoxError.fromMessage`dnsRemoteUrls must contain at least one server`
+
+  const inbounds: Array<Inbound> = [
+    {
+      type: 'tun',
+      tag: 'tun-in',
+      interface_name: config.tunInterface,
+      address: config.tunAddress,
+      mtu: config.tunMtu,
+      auto_route: true,
+      strict_route: false,
+      auto_redirect: false,
+      route_exclude_address: routeExclude,
+    },
+  ]
+  if (config.mixedPort > 0)
+    inbounds.push({
+      type: 'mixed',
+      tag: 'mixed-in',
+      listen: '127.0.0.1',
+      listen_port: config.mixedPort,
+    })
+
+  const rendered: RenderedConfig = {
+    profileNames,
+    config: {
+      log: { level: 'info' },
+      inbounds,
+      outbounds: [
+        ...outbounds,
+        {
+          type: 'selector',
+          tag: 'proxy',
+          outbounds: profileNames,
+          default: config.selectedProfile,
+        },
+        { type: 'direct', tag: 'direct' },
+      ],
+      dns: {
+        servers: [{ type: 'local', tag: 'dns-local' }, ...remotes],
+        rules: dnsRules,
+        final: firstRemote.tag,
+        disable_cache: config.dnsDisableCache,
+        cache_capacity: 65536,
+      },
+      route: {
+        rules: routeRules,
+        final: 'proxy',
+        auto_detect_interface: true,
+        default_domain_resolver: 'dns-local',
+        rule_set: [...collectedRuleSets.values()],
+      },
+      experimental: { cache_file: { enabled: true, path: cacheFile } },
+    },
+  }
+  return rendered
+})
+
+const { splitRule } = method('splitRule')(function* (
+  rule: RouteRuleConfig,
+  config: UserConfig,
+  collected: Map<string, RemoteRuleSet>,
+) {
+  const outbound = rule.outbound === 'proxy' ? 'proxy' : 'direct'
+  if (rule.protocol === 'dns')
+    return [{ protocol: 'dns', action: 'hijack-dns' }]
+  const base = { action: 'route', outbound }
+  const out: Array<RouteRule> = []
+  if (rule.processPath.length > 0)
+    out.push({ ...base, process_path: rule.processPath })
+  if (rule.processName.length > 0)
+    out.push({ ...base, process_name: rule.processName })
+  if (rule.domainSuffix.length > 0)
+    out.push({ ...base, domain_suffix: rule.domainSuffix })
+  if (rule.ipCidr.length > 0)
+    out.push({ ...base, ip_cidr: rule.ipCidr.map(toPrefix) })
+  if (rule.ruleSet.length > 0)
+    out.push({
+      ...base,
+      rule_set: yield* resolveRuleSets(rule.ruleSet, config, collected),
+    })
+  if (out.length === 0)
+    return yield* SingBoxError.fromMessage`route rule "${rule.name}" has no matchers`
+  return out
+})
+
+const { resolveRuleSets } = method('resolveRuleSets')(function* (
+  entries: ReadonlyArray<string>,
+  config: UserConfig,
+  collected: Map<string, RemoteRuleSet>,
+) {
+  const tags: Array<string> = []
+  for (const entry of entries)
+    tags.push(yield* resolveRuleSet(entry, config, collected))
+  return tags
+})
+
+const { resolveRuleSet } = method('resolveRuleSet')(function* (
+  entry: string,
+  config: UserConfig,
+  collected: Map<string, RemoteRuleSet>,
+) {
+  const isUrl = entry.startsWith('http://') || entry.startsWith('https://')
+  const url = isUrl ? entry : config.ruleSetUrls[entry]
+  if (url === undefined)
+    return yield* SingBoxError.fromMessage`unknown built-in rule-set "${entry}" (add it to ruleSetUrls)`
+  const tag = isUrl ? yield* urlRuleSetTag(entry) : entry
+  collected.set(tag, {
+    type: 'remote',
+    tag,
+    format: 'binary',
+    url,
+    update_interval: '1d',
+  })
+  return tag
+})
+
+const { urlRuleSetTag } = method('urlRuleSetTag')(function* (url: string) {
+  const file = url.split('/').pop() ?? 'ruleset.srs'
+  const stem = file
+    .replace(/\.(srs|json)$/i, '')
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+  const suffix = (yield* sha256Hex(url)).slice(0, 8)
+  return `${stem}-${suffix}`
+})
+
+const { remoteDnsServers } = method('remoteDnsServers')(function* (
+  config: UserConfig,
+) {
+  const servers: Array<DnsServer> = []
+  for (const [index, raw] of config.dnsRemoteUrls.entries()) {
+    if (raw.startsWith('tls://'))
+      servers.push({
+        type: 'tls',
+        tag: `dns-remote-${index}`,
+        server: raw.slice('tls://'.length).replace(/:\d+$/, ''),
+        detour: 'proxy',
+        domain_resolver: 'dns-local',
+      })
+    else {
+      const url = yield* Effect.try({
+        try: () => new URL(raw),
+        catch: SingBoxError.fromUnknownCause,
+      })
+      servers.push({
+        type: 'https',
+        tag: `dns-remote-${index}`,
+        server: url.hostname,
+        server_port: url.port !== '' ? Number(url.port) : 443,
+        path: url.pathname,
+        detour: 'proxy',
+        domain_resolver: 'dns-local',
+      })
+    }
+  }
+  return servers
+})
 
 export class SingBoxError extends TaggedMessageError<SingBoxError>()(
   'SingBoxError',
 ) {}
 
+// Minimal upstream sing-box (1.14) config shapes we emit. Field spellings
+// here follow upstream, not Throne's fork (which targets a patched 1.11).
 export const SelectorOutbound = Schema.Struct({
   type: Schema.Literal('selector'),
   tag: Schema.String,
@@ -167,6 +373,13 @@ export const SingBoxConfig = Schema.Struct({
 
 export interface SingBoxConfig extends Identity<typeof SingBoxConfig.Type> {}
 
+export const RenderedConfig = Schema.Struct({
+  config: SingBoxConfig,
+  profileNames: Schema.Array(Schema.String),
+})
+
+export interface RenderedConfig extends Identity<typeof RenderedConfig.Type> {}
+
 const dedupe = (values: ReadonlyArray<string>): Array<string> => [
   ...new Set(values),
 ]
@@ -179,217 +392,3 @@ const toPrefix = (value: string): string =>
     : value.includes(':')
       ? `${value}/128`
       : `${value}/32`
-
-const { urlRuleSetTag } = method('urlRuleSetTag')(function* (url: string) {
-  const file = url.split('/').pop() ?? 'ruleset.srs'
-  const stem = file
-    .replace(/\.(srs|json)$/i, '')
-    .replace(/[^a-zA-Z0-9_-]+/g, '-')
-  const suffix = (yield* sha256Hex(url)).slice(0, 8)
-  return `${stem}-${suffix}`
-})
-
-const { resolveRuleSet } = method('resolveRuleSet')(function* (
-  entry: string,
-  config: UserConfig,
-  collected: Map<string, RemoteRuleSet>,
-) {
-  const isUrl = entry.startsWith('http://') || entry.startsWith('https://')
-  const url = isUrl ? entry : config.ruleSetUrls[entry]
-  if (url === undefined)
-    return yield* SingBoxError.fromMessage`unknown built-in rule-set "${entry}" (add it to ruleSetUrls)`
-  const tag = isUrl ? yield* urlRuleSetTag(entry) : entry
-  collected.set(tag, {
-    type: 'remote',
-    tag,
-    format: 'binary',
-    url,
-    update_interval: '1d',
-  })
-  return tag
-})
-
-const { resolveRuleSets } = method('resolveRuleSets')(function* (
-  entries: ReadonlyArray<string>,
-  config: UserConfig,
-  collected: Map<string, RemoteRuleSet>,
-) {
-  const tags: Array<string> = []
-  for (const entry of entries)
-    tags.push(yield* resolveRuleSet(entry, config, collected))
-  return tags
-})
-
-const { remoteDnsServers } = method('remoteDnsServers')(function* (
-  config: UserConfig,
-) {
-  const servers: Array<DnsServer> = []
-  for (const [index, raw] of config.dnsRemoteUrls.entries()) {
-    if (raw.startsWith('tls://'))
-      servers.push({
-        type: 'tls',
-        tag: `dns-remote-${index}`,
-        server: raw.slice('tls://'.length).replace(/:\d+$/, ''),
-        detour: 'proxy',
-        domain_resolver: 'dns-local',
-      })
-    else {
-      const url = yield* Effect.try({
-        try: () => new URL(raw),
-        catch: SingBoxError.fromUnknownCause,
-      })
-      servers.push({
-        type: 'https',
-        tag: `dns-remote-${index}`,
-        server: url.hostname,
-        server_port: url.port !== '' ? Number(url.port) : 443,
-        path: url.pathname,
-        detour: 'proxy',
-        domain_resolver: 'dns-local',
-      })
-    }
-  }
-  return servers
-})
-
-const { splitRule } = method('splitRule')(function* (
-  rule: RouteRuleConfig,
-  config: UserConfig,
-  collected: Map<string, RemoteRuleSet>,
-) {
-  const outbound = rule.outbound === 'proxy' ? 'proxy' : 'direct'
-  if (rule.protocol === 'dns')
-    return [{ protocol: 'dns', action: 'hijack-dns' }]
-  const base = { action: 'route', outbound }
-  const out: Array<RouteRule> = []
-  if (rule.processPath.length > 0)
-    out.push({ ...base, process_path: rule.processPath })
-  if (rule.processName.length > 0)
-    out.push({ ...base, process_name: rule.processName })
-  if (rule.domainSuffix.length > 0)
-    out.push({ ...base, domain_suffix: rule.domainSuffix })
-  if (rule.ipCidr.length > 0)
-    out.push({ ...base, ip_cidr: rule.ipCidr.map(toPrefix) })
-  if (rule.ruleSet.length > 0)
-    out.push({
-      ...base,
-      rule_set: yield* resolveRuleSets(rule.ruleSet, config, collected),
-    })
-  if (out.length === 0)
-    return yield* SingBoxError.fromMessage`route rule "${rule.name}" has no matchers`
-  return out
-})
-
-export const RenderedConfig = Schema.Struct({
-  config: SingBoxConfig,
-  profileNames: Schema.Array(Schema.String),
-})
-
-export interface RenderedConfig extends Identity<typeof RenderedConfig.Type> {}
-
-export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
-  config: UserConfig,
-  outbounds: ReadonlyArray<SubscriptionOutbound>,
-  cacheFile: string,
-) {
-  const profileNames = outbounds.map(outbound => outbound.tag)
-  if (!profileNames.includes(config.selectedProfile))
-    return yield* SingBoxError.fromMessage`selected profile "${config.selectedProfile}" not in subscription (available: ${profileNames.join(', ')})`
-
-  const collectedRuleSets = new Map<string, RemoteRuleSet>()
-  const routeRules: Array<RouteRule> = [{ action: 'sniff' }]
-  // No hosts/predefined DNS rule: upstream's hosts transport NXDOMAINs
-  // whatever it cannot answer (Throne gates it with a fork-only field), so
-  // an unconditional rule here would break all resolution. dns-local
-  // (system resolver, incl. /etc/hosts) covers localhost instead.
-  const dnsRules: Array<DnsRule> = []
-  for (const rule of config.rules) {
-    routeRules.push(...(yield* splitRule(rule, config, collectedRuleSets)))
-    // Mirror direct/proxy sites into DNS so their names resolve through the
-    // matching resolver instead of always through the remote one (Throne's
-    // generated-DNS behaviour, kept deliberately).
-    const server = rule.outbound === 'proxy' ? 'dns-remote-0' : 'dns-local'
-    if (rule.domainSuffix.length > 0)
-      dnsRules.push({
-        action: 'route',
-        server,
-        domain_suffix: rule.domainSuffix,
-      })
-    const geosites = rule.ruleSet.filter(entry => entry.startsWith('geosite-'))
-    if (geosites.length > 0)
-      dnsRules.push({
-        action: 'route',
-        server,
-        rule_set: yield* resolveRuleSets(geosites, config, collectedRuleSets),
-      })
-  }
-
-  const directIpCidrs = config.rules
-    .filter(rule => rule.outbound === 'direct')
-    .flatMap(rule => rule.ipCidr.map(toPrefix))
-  const routeExclude = dedupe(
-    [...config.privateCidrs, ...config.lanCidrs, ...directIpCidrs].map(
-      toPrefix,
-    ),
-  )
-
-  const remotes = yield* remoteDnsServers(config)
-  const firstRemote = remotes[0]
-  if (firstRemote === undefined)
-    return yield* SingBoxError.fromMessage`dnsRemoteUrls must contain at least one server`
-
-  const inbounds: Array<Inbound> = [
-    {
-      type: 'tun',
-      tag: 'tun-in',
-      interface_name: config.tunInterface,
-      address: config.tunAddress,
-      mtu: config.tunMtu,
-      auto_route: true,
-      strict_route: false,
-      auto_redirect: false,
-      route_exclude_address: routeExclude,
-    },
-  ]
-  if (config.mixedPort > 0)
-    inbounds.push({
-      type: 'mixed',
-      tag: 'mixed-in',
-      listen: '127.0.0.1',
-      listen_port: config.mixedPort,
-    })
-
-  const rendered: RenderedConfig = {
-    profileNames,
-    config: {
-      log: { level: 'info' },
-      inbounds,
-      outbounds: [
-        ...outbounds,
-        {
-          type: 'selector',
-          tag: 'proxy',
-          outbounds: profileNames,
-          default: config.selectedProfile,
-        },
-        { type: 'direct', tag: 'direct' },
-      ],
-      dns: {
-        servers: [{ type: 'local', tag: 'dns-local' }, ...remotes],
-        rules: dnsRules,
-        final: firstRemote.tag,
-        disable_cache: config.dnsDisableCache,
-        cache_capacity: 65536,
-      },
-      route: {
-        rules: routeRules,
-        final: 'proxy',
-        auto_detect_interface: true,
-        default_domain_resolver: 'dns-local',
-        rule_set: [...collectedRuleSets.values()],
-      },
-      experimental: { cache_file: { enabled: true, path: cacheFile } },
-    },
-  }
-  return rendered
-})
