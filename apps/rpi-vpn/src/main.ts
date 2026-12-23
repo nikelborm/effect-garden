@@ -160,16 +160,17 @@ const { statusCommand: statusCommandFn } = method('statusCommand')(
     yield* print(
       `kill-switch: ${yield* Effect.map(killSwitchIsActive, active => (active ? 'active marker present' : 'not marked active'))}`,
     )
-    const enabled = yield* Effect.orElseSucceed(
+    const enabledFileContent = yield* Effect.orElseSucceed(
       fs.readFileString(paths.enabledFilePath),
       () => '1',
     )
-    yield* print(`desired enabled: ${enabled.trim() !== '0'}`)
-    const last = yield* Effect.orElseSucceed(
+    yield* print(`desired enabled: ${enabledFileContent.trim() !== '0'}`)
+    const lastUpdateFileContent = yield* Effect.orElseSucceed(
       fs.readFileString(paths.lastUpdateFilePath),
       () => '',
     )
-    if (last.trim() !== '') yield* print(`last update: ${last.trim()}`)
+    if (lastUpdateFileContent.trim() !== '')
+      yield* print(`last update: ${lastUpdateFileContent.trim()}`)
   },
 )
 

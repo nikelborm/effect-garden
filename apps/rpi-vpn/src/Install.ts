@@ -108,12 +108,14 @@ export const { installSystemd } = method('installSystemd')(function* () {
   yield* runInheritChecked`sudo mkdir --parents ${paths.systemConfigDirPath} ${paths.stateDirPath}`
   if (paths.configFilePath === paths.rootConfigFilePath) {
     if (!(yield* fs.exists(paths.configFilePath))) {
-      const example = yield* fs.readFileString(paths.exampleConfigFilePath)
+      const exampleConfigFileContent = yield* fs.readFileString(
+        paths.exampleConfigFilePath,
+      )
       const configTmp = yield* fs.makeTempFileScoped({
         prefix: paths.configTmpPrefix,
         suffix: paths.configTmpSuffix,
       })
-      yield* fs.writeFileString(configTmp, example)
+      yield* fs.writeFileString(configTmp, exampleConfigFileContent)
       yield* runInheritChecked`sudo cp ${configTmp} ${paths.configFilePath}`
       yield* Effect.logInfo(
         `installed default config to ${paths.configFilePath} — review it before first start`,

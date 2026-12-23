@@ -35,11 +35,11 @@ const method = fn`Daemon`
 export const isEnabled = Effect.gen(function* () {
   const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const text = yield* Effect.orElseSucceed(
+  const enabledFileContent = yield* Effect.orElseSucceed(
     fs.readFileString(paths.enabledFilePath),
     () => '1',
   )
-  return text.trim() !== '0'
+  return enabledFileContent.trim() !== '0'
 })
 
 export const { setEnabled } = method('setEnabled')(function* (
@@ -60,7 +60,11 @@ const singBoxIsActive = Effect.gen(function* () {
 
 const { readHash } = method('readHash')(function* (file: string) {
   const fs = yield* FileSystem.FileSystem
-  return (yield* Effect.orElseSucceed(fs.readFileString(file), () => '')).trim()
+  const fileContent = yield* Effect.orElseSucceed(
+    fs.readFileString(file),
+    () => '',
+  )
+  return fileContent.trim()
 })
 
 export const stopSingBox = Effect.gen(function* () {

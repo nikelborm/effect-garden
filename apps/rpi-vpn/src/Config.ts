@@ -78,9 +78,9 @@ const encodeUserConfigToJsonString = Schema.encodeEffect(
 export const loadConfig = Effect.gen(function* () {
   const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const text = yield* fs.readFileString(paths.configFilePath)
+  const configFileContent = yield* fs.readFileString(paths.configFilePath)
   return yield* Effect.mapError(
-    decodeUserConfigFromJsonString(text),
+    decodeUserConfigFromJsonString(configFileContent),
     ConfigError.passthroughCause`config ${paths.configFilePath} is not valid JSON or does not match the schema`,
   )
 })

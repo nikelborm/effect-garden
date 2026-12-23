@@ -108,24 +108,25 @@ export const { applyKillSwitch } = method('applyKillSwitch')(function* (
   const uid = yield* singBoxUid(config)
   const script = renderKillSwitch(config, outbounds, uid)
   const hash = yield* sha256Hex(script)
-  const activeHashFile = paths.killSwitchHashFilePath
-  const current = yield* Effect.orElseSucceed(
-    fs.readFileString(activeHashFile),
+  const activeHashFilePath = paths.killSwitchHashFilePath
+  const killSwitchHashFileContent = yield* Effect.orElseSucceed(
+    fs.readFileString(activeHashFilePath),
     () => '',
   )
-  if (current.trim() === hash) return
-  const file = paths.killSwitchNftFilePath
+  if (killSwitchHashFileContent.trim() === hash) return
+
   yield* fs.makeDirectory(paths.stateDirPath, { recursive: true })
-  yield* fs.writeFileString(file, script)
+  yield* fs.writeFileString(paths.killSwitchNftFilePath, script)
   // Replace the whole table atomically-ish: delete (may not exist), then load.
   yield* runCaptureOrEcho`nft delete table inet rpi_vpn`
-  const check = yield* runCapture`nft --check --file ${file}`
+  const check =
+    yield* runCapture`nft --check --file ${paths.killSwitchNftFilePath}`
   if (check.code !== 0)
     return yield* KillSwitchError.fromMessage`nft check failed: ${check.stderr.trim()}`
-  const applied = yield* runCapture`nft --file ${file}`
+  const applied = yield* runCapture`nft --file ${paths.killSwitchNftFilePath}`
   if (applied.code !== 0)
     return yield* KillSwitchError.fromMessage`nft apply failed: ${applied.stderr.trim()}`
-  yield* fs.writeFileString(activeHashFile, `${hash}\n`)
+  yield* fs.writeFileString(activeHashFilePath, `${hash}\n`)
   yield* fs.writeFileString(paths.killSwitchActiveFilePath, '1\n')
   yield* Effect.logInfo(`kill-switch applied (hash ${hash.slice(0, 12)})`)
 })

@@ -67,18 +67,18 @@ export interface UpdateResult {
 }
 
 const { writeSecretFile } = method('writeSecretFile')(function* (
-  file: string,
+  secretFilePath: string,
   content: string,
 ) {
   const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  yield* fs.makeDirectory(path.dirname(file), { recursive: true })
+  yield* fs.makeDirectory(path.dirname(secretFilePath), { recursive: true })
   // Rendered config and cached subscription contain credentials. `mode`
   // applies on creation only, so the file is never briefly world-readable.
-  yield* fs.writeFileString(file, content, { mode: 0o640 })
+  yield* fs.writeFileString(secretFilePath, content, { mode: 0o640 })
   // The sing-box child runs as the `sing-box` user; hand it the config.
-  yield* runCaptureOrEcho`chown ${paths.singBoxUserName}:${paths.singBoxUserName} ${file}`
+  yield* runCaptureOrEcho`chown ${paths.singBoxUserName}:${paths.singBoxUserName} ${secretFilePath}`
 })
 
 // HttpClientError messages embed the full subscription URL, whose path
@@ -131,15 +131,15 @@ export const { fetchSubscription } = method('fetchSubscription')(function* (
   const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const urlFile = paths.subscriptionUrlFilePath
-  const url = (yield* Effect.mapError(
+  const subscriptionUrlFileContent = (yield* Effect.mapError(
     fs.readFileString(urlFile),
     UpdateError.passthroughCause`no subscription URL at ${urlFile} (create it with: printf '%s' 'URL' | sudo tee ${urlFile} >/dev/null && sudo chmod 600 ${urlFile})`,
   )).trim()
-  if (url === '')
+  if (subscriptionUrlFileContent === '')
     return yield* UpdateError.fromMessage`subscription URL file ${urlFile} is empty`
   const viaProxy = yield* fs.exists(paths.killSwitchActiveFilePath)
   const firstFetch = fetchOnce(
-    url,
+    subscriptionUrlFileContent,
     viaProxy,
     config.mixedPort,
     config.subscriptionUserAgent,
@@ -154,7 +154,12 @@ export const { fetchSubscription } = method('fetchSubscription')(function* (
           Effect.logWarning(
             `proxy fetch failed (${cause.message}), retrying direct`,
           ),
-          fetchOnce(url, false, config.mixedPort, config.subscriptionUserAgent),
+          fetchOnce(
+            subscriptionUrlFileContent,
+            false,
+            config.mixedPort,
+            config.subscriptionUserAgent,
+          ),
         ),
       )
 })
@@ -181,11 +186,11 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
   const text = `${encodedConfig}\n`
   const hash = yield* sha256Hex(text)
   const hashFile = paths.desiredHashFilePath
-  const previous = yield* Effect.orElseSucceed(
+  const desiredHashFileContent = yield* Effect.orElseSucceed(
     fs.readFileString(hashFile),
     () => '',
   )
-  const changed = previous.trim() !== hash
+  const changed = desiredHashFileContent.trim() !== hash
   if (changed) {
     yield* writeSecretFile(paths.singBoxConfigFilePath, text)
     yield* fs.writeFileString(hashFile, `${hash}\n`)
@@ -225,19 +230,22 @@ export const { updateSubscription } = method('updateSubscription')(function* (
 export const readCachedRaw = Effect.gen(function* () {
   const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const file = paths.subscriptionTxtFilePath
-  return yield* Effect.mapError(
-    fs.readFileString(file),
-    UpdateError.passthroughCause`no cached subscription at ${file} — run \`update\` first`,
+  const subscriptionTxtFileContent = yield* Effect.mapError(
+    fs.readFileString(paths.subscriptionTxtFilePath),
+    UpdateError.passthroughCause`no cached subscription at ${paths.subscriptionTxtFilePath} — run \`update\` first`,
   )
+  return subscriptionTxtFileContent
 })
 
 export const desiredOutbounds = Effect.gen(function* () {
   const paths = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const file = paths.singBoxConfigFilePath
-  const text = yield* fs.readFileString(file)
-  const parsed = yield* decodeDesiredOutboundsFileFromJsonString(text)
+  const singBoxConfigFileContent = yield* fs.readFileString(
+    paths.singBoxConfigFilePath,
+  )
+  const parsed = yield* decodeDesiredOutboundsFileFromJsonString(
+    singBoxConfigFileContent,
+  )
   const servers = (parsed.outbounds ?? []).flatMap(outbound =>
     outbound.server !== undefined ? [outbound.server] : [],
   )
