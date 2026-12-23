@@ -35,8 +35,8 @@ Signed-By: ${paths.sagernetKeyFilePath}
   yield* Effect.logInfo(
     'installing sing-box from the official SagerNet APT repository (sudo, interactive)',
   )
-  yield* runInheritChecked`sudo mkdir -p ${paths.aptKeyringsDirPath}`
-  yield* runInheritChecked`sudo curl -fsSL https://sing-box.app/gpg.key -o ${paths.sagernetKeyFilePath}`
+  yield* runInheritChecked`sudo mkdir --parents ${paths.aptKeyringsDirPath}`
+  yield* runInheritChecked`sudo curl --fail --silent --show-error --location https://sing-box.app/gpg.key --output ${paths.sagernetKeyFilePath}`
   yield* runInheritChecked`sudo chmod a+r ${paths.sagernetKeyFilePath}`
   const sourcesTmp = yield* fs.makeTempFileScoped({
     prefix: paths.sagernetSourcesTmpPrefix,
@@ -45,7 +45,7 @@ Signed-By: ${paths.sagernetKeyFilePath}
   yield* fs.writeFileString(sourcesTmp, sagernetSources)
   yield* runInheritChecked`sudo cp ${sourcesTmp} ${paths.sagernetSourcesFilePath}`
   yield* runInheritChecked`sudo apt-get update`
-  yield* runInheritChecked`sudo apt-get install -y ${paths.singBoxBinaryName} nftables`
+  yield* runInheritChecked`sudo apt-get install --yes ${paths.singBoxBinaryName} nftables`
   // The stock unit reads /etc/sing-box/config.json; ours is manager-owned.
   yield* runCaptureOrEcho`sudo systemctl disable --now ${paths.stockSingBoxUnitName}`
   const found = yield* findInPath(paths.singBoxBinaryName)
@@ -105,7 +105,7 @@ export const { installSystemd } = method('installSystemd')(function* () {
   if (Option.isNone(singBox))
     return yield* InstallError.fromMessage`sing-box not in PATH yet — run \`rpi-vpn install sing-box\` first`
   yield* Effect.logInfo('installing systemd units (sudo, interactive)')
-  yield* runInheritChecked`sudo mkdir -p ${paths.systemConfigDirPath} ${paths.stateDirPath}`
+  yield* runInheritChecked`sudo mkdir --parents ${paths.systemConfigDirPath} ${paths.stateDirPath}`
   if (paths.configFilePath === paths.rootConfigFilePath) {
     if (!(yield* fs.exists(paths.configFilePath))) {
       const example = yield* fs.readFileString(paths.exampleConfigFilePath)
@@ -121,7 +121,7 @@ export const { installSystemd } = method('installSystemd')(function* () {
     } else
       yield* Effect.logInfo(`keeping existing config ${paths.configFilePath}`)
   }
-  const uid = yield* runCaptureOrEcho`id -u ${paths.singBoxUserName}`
+  const uid = yield* runCaptureOrEcho`id --user ${paths.singBoxUserName}`
   if (uid.code === 0)
     yield* runInheritChecked`sudo chown ${paths.singBoxUserName}:${paths.singBoxUserName} ${paths.stateDirPath}`
   const managerTmp = yield* fs.makeTempFileScoped({

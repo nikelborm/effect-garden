@@ -117,7 +117,7 @@ const { checkCommand: checkCommandFn } = method('checkCommand')(function* () {
   if (Option.isNone(singBox))
     return yield* CliError.fromMessage`sing-box not found in PATH — run \`rpi-vpn install sing-box\``
   const result =
-    yield* runCaptureOrEcho`${singBox.value} check -c ${paths.singBoxConfigFilePath}`
+    yield* runCaptureOrEcho`${singBox.value} check --config ${paths.singBoxConfigFilePath}`
   if (result.code !== 0)
     return yield* CliError.fromMessage`sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`
   yield* Console.log(`sing-box check ok (${singBox.value})`)

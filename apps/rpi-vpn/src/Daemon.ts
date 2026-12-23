@@ -96,9 +96,9 @@ const { startSingBox } = method('startSingBox')(function* (
   // Mirror the SagerNet package unit's ExecStart shape: global flags, then `run`.
   const command = [
     singBoxPath,
-    '-D',
+    '--directory',
     paths.stateDirPath,
-    '-c',
+    '--config',
     singBoxConfig,
     'run',
   ]
@@ -114,7 +114,7 @@ const { startSingBox } = method('startSingBox')(function* (
       stdout: 'inherit',
       stderr: 'inherit',
       cwd: paths.stateDirPath,
-    })`${singBoxPath} run -c ${singBoxConfig}`
+    })`${singBoxPath} run --config ${singBoxConfig}`
     const fs = yield* FileSystem.FileSystem
     yield* fs.writeFileString(paths.singBoxPidFilePath, `${handle.pid}\n`)
     yield* Effect.logInfo(`sing-box detached pid ${handle.pid}`)
@@ -142,7 +142,7 @@ export const { ensureSingBox } = method('ensureSingBox')(
       return
     }
     const checked =
-      yield* runCapture`${singBox.value} check -c ${paths.singBoxConfigFilePath}`
+      yield* runCapture`${singBox.value} check --config ${paths.singBoxConfigFilePath}`
     if (checked.code !== 0) {
       yield* Effect.logWarning(
         `sing-box check failed, keeping previous state: ${checked.stderr.trim()}`,

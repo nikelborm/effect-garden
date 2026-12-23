@@ -25,7 +25,7 @@ const method = fn`Process`
 // commands capture output; install helpers inherit stdio so sudo/apt
 // prompts stay interactive. E.g.
 //   runCapture`systemctl is-active ${paths.singBoxUnitName}`
-//   runCaptureOrEcho`${singBoxPath} check -c ${configPath}`
+//   runCaptureOrEcho`${singBoxPath} check --config ${configPath}`
 
 export class ProcessError extends TaggedMessageError<ProcessError>()(
   'ProcessError',

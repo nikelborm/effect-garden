@@ -94,7 +94,7 @@ export const { singBoxUid } = method('singBoxUid')(function* (
   config: UserConfig,
 ) {
   if (config.singBoxUser === '') return 0
-  const result = yield* runCaptureOrEcho`id -u ${config.singBoxUser}`
+  const result = yield* runCaptureOrEcho`id --user ${config.singBoxUser}`
   const uid = Number(result.stdout.trim())
   return result.code === 0 && Number.isInteger(uid) ? uid : undefined
 })
@@ -119,10 +119,10 @@ export const { applyKillSwitch } = method('applyKillSwitch')(function* (
   yield* fs.writeFileString(file, script)
   // Replace the whole table atomically-ish: delete (may not exist), then load.
   yield* runCaptureOrEcho`nft delete table inet rpi_vpn`
-  const check = yield* runCapture`nft -c -f ${file}`
+  const check = yield* runCapture`nft --check --file ${file}`
   if (check.code !== 0)
     return yield* KillSwitchError.fromMessage`nft check failed: ${check.stderr.trim()}`
-  const applied = yield* runCapture`nft -f ${file}`
+  const applied = yield* runCapture`nft --file ${file}`
   if (applied.code !== 0)
     return yield* KillSwitchError.fromMessage`nft apply failed: ${applied.stderr.trim()}`
   yield* fs.writeFileString(activeHashFile, `${hash}\n`)
