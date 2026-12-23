@@ -5,16 +5,14 @@ import * as SchemaGetter from 'effect/SchemaGetter'
 import * as SchemaTransformation from 'effect/SchemaTransformation'
 
 import { HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded } from './hysteria/1LinkBaseToUrlParts.ts'
-import { HyTwoPartsTypeFromHyTwoPartsEncoded } from './hysteria/2UrlPartsToParts.ts'
 import {
   HyTwoOutbound,
   type HyTwoOutboundType,
-} from './hysteria/3PartsToOutbound.ts'
-import { HyTwoLink } from './hysteria/4Link.ts'
+} from './hysteria/2UrlPartsToOutbound.ts'
+import { HyTwoLink } from './hysteria/3Link.ts'
 import { SshUrlParts } from './ssh/1LinkBaseToUrlParts.ts'
-import { SshParts } from './ssh/2UrlPartsToParts.ts'
-import { SshOutbound } from './ssh/3PartsToOutbound.ts'
-import { SshLink } from './ssh/4Link.ts'
+import { SshOutbound, type SshOutboundType } from './ssh/2UrlPartsToOutbound.ts'
+import { SshLink } from './ssh/3Link.ts'
 
 // sing-box outbounds (upstream 1.14 schema) produced from subscription URIs.
 // Per-protocol URI parsing lives in `./hysteria/` and `./ssh/`; this
@@ -27,17 +25,15 @@ export class SubscriptionError extends TaggedMessageError<SubscriptionError>()(
 export {
   HyTwoLink,
   HyTwoOutbound,
-  HyTwoPartsTypeFromHyTwoPartsEncoded as HyTwoParts,
-  HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded as HyTwoUrlParts,
+  HyTwoUrlPartsTypeFromHyTwoUrlPartsEncoded,
   SshLink,
   SshOutbound,
-  SshParts,
   SshUrlParts,
 }
 
 export const SubscriptionOutbound = Schema.Union([HyTwoOutbound, SshOutbound])
 
-export type SubscriptionOutbound = HyTwoOutboundType | SshOutbound
+export type SubscriptionOutbound = HyTwoOutboundType | SshOutboundType
 
 export const SubscriptionLink = Schema.Union([HyTwoLink, SshLink])
 

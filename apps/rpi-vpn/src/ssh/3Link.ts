@@ -6,8 +6,10 @@ import {
   SshUrlParts,
   sshUrlPartsTransformation,
 } from './1LinkBaseToUrlParts.ts'
-import { SshParts, sshPartsTransformation } from './2UrlPartsToParts.ts'
-import { SshOutbound, sshOutboundTransformation } from './3PartsToOutbound.ts'
+import {
+  SshOutbound,
+  sshOutboundFromUrlPartsTransformation,
+} from './2UrlPartsToOutbound.ts'
 
 // Link codec: the Encoded side is one subscription URI line and the Type
 // side is the sing-box outbound above, so the outbound schema stays usable
@@ -15,7 +17,6 @@ import { SshOutbound, sshOutboundTransformation } from './3PartsToOutbound.ts'
 export const SshLink = LinkUrl.pipe(
   Schema.check(isSshUrl),
   Schema.decodeTo(SshUrlParts, sshUrlPartsTransformation),
-  Schema.decodeTo(SshParts, sshPartsTransformation),
-  Schema.decodeTo(SshOutbound, sshOutboundTransformation),
+  Schema.decodeTo(SshOutbound, sshOutboundFromUrlPartsTransformation),
   Schema.revealCodec,
 )

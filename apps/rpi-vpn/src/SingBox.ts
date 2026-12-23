@@ -10,9 +10,9 @@ import { sha256Hex } from './Hash.ts'
 import {
   HyTwoOutbound,
   type HyTwoOutboundType,
-} from './hysteria/3PartsToOutbound.ts'
+} from './hysteria/2UrlPartsToOutbound.ts'
 import type { SubscriptionOutbound } from './Subscription.ts'
-import { SshOutbound } from './ssh/3PartsToOutbound.ts'
+import { SshOutbound, type SshOutboundType } from './ssh/2UrlPartsToOutbound.ts'
 
 const method = fn`SingBox`
 
@@ -48,7 +48,7 @@ export const Outbound = Schema.Union([
 ])
 
 export type Outbound =
-  HyTwoOutboundType | SshOutbound | SelectorOutbound | DirectOutbound
+  HyTwoOutboundType | SshOutboundType | SelectorOutbound | DirectOutbound
 
 export const TunInbound = Schema.Struct({
   type: Schema.Literal('tun'),

@@ -7,13 +7,9 @@ import {
   LinkUrl,
 } from './1LinkBaseToUrlParts.ts'
 import {
-  HyTwoPartsTypeFromHyTwoPartsEncoded,
-  HyTwoPartsTypeFromHyTwoUrlPartsTypeTransformation,
-} from './2UrlPartsToParts.ts'
-import {
   HyTwoOutbound,
-  HyTwoOutboundFromHyTwoPartsTransformation,
-} from './3PartsToOutbound.ts'
+  HyTwoOutboundTypeFromHyTwoUrlPartsTypeTransformation,
+} from './2UrlPartsToOutbound.ts'
 
 // Link codec: the Encoded side is one subscription URI line and the Type
 // side is the sing-box outbound above, so the outbound schema stays usable
@@ -25,9 +21,8 @@ export const HyTwoLink = LinkUrl.pipe(
     HyTwoUrlPartsEncodedFromUrlTransformation,
   ),
   Schema.decodeTo(
-    HyTwoPartsTypeFromHyTwoPartsEncoded,
-    HyTwoPartsTypeFromHyTwoUrlPartsTypeTransformation,
+    HyTwoOutbound,
+    HyTwoOutboundTypeFromHyTwoUrlPartsTypeTransformation,
   ),
-  Schema.decodeTo(HyTwoOutbound, HyTwoOutboundFromHyTwoPartsTransformation),
   Schema.revealCodec,
 )
