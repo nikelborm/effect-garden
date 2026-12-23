@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
 import * as Schema from 'effect/Schema'
 
+import { jsonStringCodec } from './common.ts'
 import { Paths } from './Paths.ts'
 
 const method = fn`Config`
@@ -64,9 +65,7 @@ export const UserConfig = Schema.Struct({
 
 export interface UserConfig extends Identity<typeof UserConfig.Type> {}
 
-const UserConfigFromJsonString = Schema.fromJsonString(UserConfig, {
-  space: 2,
-})
+const UserConfigFromJsonString = jsonStringCodec(UserConfig)
 
 const decodeUserConfigFromJsonString = Schema.decodeEffect(
   UserConfigFromJsonString,

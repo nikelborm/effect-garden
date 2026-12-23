@@ -4,6 +4,11 @@ import * as Schema from 'effect/Schema'
 import * as SchemaGetter from 'effect/SchemaGetter'
 import * as SchemaTransformation from 'effect/SchemaTransformation'
 
+import {
+  outboundBaseFromUrlParts,
+  outboundCommonFields,
+  urlPartsBaseFromOutbound,
+} from '../common.ts'
 import type { SshUrlParts } from './1LinkBaseToUrlParts.ts'
 
 // ssh sing-box outbound (upstream 1.14 schema) produced directly from the
@@ -16,9 +21,7 @@ import type { SshUrlParts } from './1LinkBaseToUrlParts.ts'
 //   expects.
 export const SshOutbound = Schema.Struct({
   type: Schema.Literal('ssh'),
-  tag: Schema.String,
-  server: Schema.String,
-  server_port: Schema.Finite,
+  ...outboundCommonFields,
   user: Schema.String,
   private_key: Schema.String,
   host_key: Schema.Array(Schema.String),
@@ -47,10 +50,7 @@ const sshOutboundFromUrlParts = SchemaGetter.transform<
       ? maybeBase64Decode(hostKeyRaw).trim()
       : ''
   return {
-    type: 'ssh',
-    tag: parts.fragment ?? parts.hostname,
-    server: parts.hostname,
-    server_port: parts.port !== '' ? Number(parts.port) : 22,
+    ...outboundBaseFromUrlParts('ssh', parts, 22),
     user: parts.userFrom === 'query' ? parts.query.user : parts.username,
     private_key: maybeBase64Decode(parts.query.private_key ?? ''),
     host_key: hostKey !== '' ? [hostKey] : [],
@@ -64,10 +64,8 @@ const sshUrlPartsFromOutbound = SchemaGetter.transform<
   const hostKey = outbound.host_key[0]
   return {
     userFrom: 'query' as const,
-    hostname: outbound.server,
-    port: String(outbound.server_port),
+    ...urlPartsBaseFromOutbound(outbound),
     username: '',
-    fragment: outbound.tag,
     query: {
       user: outbound.user,
       ...(outbound.private_key !== ''

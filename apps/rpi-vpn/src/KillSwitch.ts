@@ -6,7 +6,7 @@ import * as FileSystem from 'effect/FileSystem'
 
 import type { UserConfig } from './Config.ts'
 import { sha256Hex } from './Hash.ts'
-import { Paths } from './Paths.ts'
+import { Paths, readTrimmedFileOr } from './Paths.ts'
 import { runCapture, runCaptureOrEcho } from './Process.ts'
 
 const method = fn`KillSwitch`
@@ -114,11 +114,7 @@ export const { applyKillSwitch } = method('applyKillSwitch')(function* (
   const uid = yield* singBoxUid(config)
   const script = renderKillSwitch(config, outbounds, uid)
   const hash = yield* sha256Hex(script)
-  const killSwitchHashFileContent = yield* Effect.orElseSucceed(
-    fs.readFileString(killSwitchHashFilePath),
-    () => '',
-  )
-  if (killSwitchHashFileContent.trim() === hash) return
+  if ((yield* readTrimmedFileOr(killSwitchHashFilePath)) === hash) return
 
   yield* fs.makeDirectory(stateDirPath, { recursive: true })
   yield* fs.writeFileString(killSwitchNftFilePath, script)

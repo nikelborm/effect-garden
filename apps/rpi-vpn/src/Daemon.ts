@@ -15,8 +15,8 @@ import {
   removeKillSwitch,
   singBoxUid,
 } from './KillSwitch.ts'
-import { Paths } from './Paths.ts'
-import { findInPath, runCapture, runCaptureOrEcho } from './Process.ts'
+import { Paths, readTrimmedFileOr } from './Paths.ts'
+import { findInPath, runCaptureOrEcho } from './Process.ts'
 import {
   desiredOutbounds,
   readCachedRaw,
@@ -34,12 +34,8 @@ const method = fn`Daemon`
 // not the manager service's cgroup cleanup — that was the trap to avoid.)
 export const isEnabled = Effect.gen(function* () {
   const { enabledFilePath } = yield* Paths
-  const fs = yield* FileSystem.FileSystem
-  const enabledFileContent = yield* Effect.orElseSucceed(
-    fs.readFileString(enabledFilePath),
-    () => '1',
-  )
-  return enabledFileContent.trim() !== '0'
+  // A missing marker means enabled: `up` is the bootstrap path.
+  return (yield* readTrimmedFileOr(enabledFilePath, '1')) !== '0'
 })
 
 export const { setEnabled } = method('setEnabled')(function* (
@@ -57,20 +53,16 @@ const singBoxIsActive = Effect.gen(function* () {
   return result.stdout.trim() === 'active'
 })
 
-const { readHash } = method('readHash')(function* (hashFilePath: string) {
-  const fs = yield* FileSystem.FileSystem
-  const fileContent = yield* Effect.orElseSucceed(
-    fs.readFileString(hashFilePath),
-    () => '',
-  )
-  return fileContent.trim()
-})
+// `sing-box check` against the rendered config, shared by the supervisor
+// (warn and keep previous state) and the `check` command (fail loudly).
+export const checkSingBox = (singBoxPath: string, configFilePath: string) =>
+  runCaptureOrEcho`${singBoxPath} check --config ${configFilePath}`
 
 export const stopSingBox = Effect.gen(function* () {
   const { singBoxUnitName, singBoxPidFilePath } = yield* Paths
   const stopped = yield* runCaptureOrEcho`systemctl stop ${singBoxUnitName}`
   if (stopped.code !== 0) {
-    const pid = yield* readHash(singBoxPidFilePath)
+    const pid = yield* readTrimmedFileOr(singBoxPidFilePath)
     if (pid !== '') yield* runCaptureOrEcho`kill ${pid}`
   }
   yield* Effect.logInfo('sing-box stopped')
@@ -143,14 +135,16 @@ export const { ensureSingBox } = method('ensureSingBox')(
       )
       return
     }
-    const desiredHash = yield* readHash(desiredHashFilePath)
+    const desiredHash = yield* readTrimmedFileOr(desiredHashFilePath)
     const enabled = yield* isEnabled
     if (desiredHash === '' || !(yield* fs.exists(singBoxConfigFilePath))) {
       yield* Effect.logWarning('no rendered config yet — run `rpi-vpn update`')
       return
     }
-    const checked =
-      yield* runCapture`${singBoxBinPathOption.value} check --config ${singBoxConfigFilePath}`
+    const checked = yield* checkSingBox(
+      singBoxBinPathOption.value,
+      singBoxConfigFilePath,
+    )
     if (checked.code !== 0) {
       yield* Effect.logWarning(
         `sing-box check failed, keeping previous state: ${checked.stderr.trim()}`,
@@ -165,7 +159,7 @@ export const { ensureSingBox } = method('ensureSingBox')(
     }
     if (config.killSwitchEnabled)
       yield* applyKillSwitch(config, yield* desiredOutbounds)
-    const runningHash = yield* readHash(runningHashFilePath)
+    const runningHash = yield* readTrimmedFileOr(runningHashFilePath)
     if ((yield* singBoxIsActive) && runningHash === desiredHash) return
     if (yield* singBoxIsActive) yield* stopSingBox
     yield* startSingBox(config, singBoxBinPathOption.value)

@@ -4,6 +4,12 @@ import * as Schema from 'effect/Schema'
 import * as SchemaGetter from 'effect/SchemaGetter'
 import * as SchemaTransformation from 'effect/SchemaTransformation'
 
+import {
+  optionalStringArray,
+  outboundBaseFromUrlParts,
+  outboundCommonFields,
+  urlPartsBaseFromOutbound,
+} from '../common.ts'
 import type { HyTwoUrlPartsType } from './1LinkBaseToUrlParts.ts'
 
 // hysteria2 sing-box outbound (upstream 1.14 schema) produced directly from
@@ -20,11 +26,8 @@ import type { HyTwoUrlPartsType } from './1LinkBaseToUrlParts.ts'
 const TlsOptions = Schema.Struct({
   enabled: Schema.Boolean,
   server_name: Schema.optionalKey(Schema.String),
-  alpn: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-  certificate_public_key_sha256: Schema.String.pipe(
-    Schema.Array,
-    Schema.optionalKey,
-  ),
+  alpn: optionalStringArray,
+  certificate_public_key_sha256: optionalStringArray,
   insecure: Schema.optionalKey(Schema.Boolean),
 })
 
@@ -35,9 +38,7 @@ const ObfsOptions = Schema.Struct({
 
 export const HyTwoOutbound = Schema.Struct({
   type: Schema.Literal('hysteria2'),
-  tag: Schema.String,
-  server: Schema.String,
-  server_port: Schema.Finite,
+  ...outboundCommonFields,
   password: Schema.String,
   tls: TlsOptions,
   obfs: Schema.optionalKey(ObfsOptions),
@@ -59,10 +60,7 @@ const HyTwoOutboundTypeFromHyTwoUrlPartsType = SchemaGetter.transform<
   const obfsType = q.obfs
   const obfsPassword = q['obfs-password']
   return {
-    type: 'hysteria2',
-    tag: parts.fragment ?? parts.hostname,
-    server: parts.hostname,
-    server_port: parts.port !== '' ? Number(parts.port) : 443,
+    ...outboundBaseFromUrlParts('hysteria2', parts, 443),
     password: parts.username,
     tls: {
       enabled: true,
@@ -87,10 +85,8 @@ const HyTwoUrlPartsTypeFromHyTwoOutboundType = SchemaGetter.transform<
   const pin = outbound.tls.certificate_public_key_sha256?.[0]
   const obfs = outbound.obfs
   return {
-    hostname: outbound.server,
-    port: String(outbound.server_port),
+    ...urlPartsBaseFromOutbound(outbound),
     username: outbound.password,
-    fragment: outbound.tag,
     query: {
       ...(outbound.tls.server_name !== undefined
         ? { sni: outbound.tls.server_name }

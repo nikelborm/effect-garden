@@ -1,6 +1,7 @@
 import * as Config from 'effect/Config'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
+import * as FileSystem from 'effect/FileSystem'
 import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 import * as Path from 'effect/Path'
@@ -251,3 +252,16 @@ export class Paths extends Context.Service<Paths, PathsValue>()(
       }),
     )
 }
+
+// Small state files (hashes, markers, records) are read tolerantly
+// everywhere: a missing file means the fallback, and surrounding
+// whitespace/newline never matters.
+export const readTrimmedFileOr = (filePath: string, fallback = '') =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const content = yield* Effect.orElseSucceed(
+      fs.readFileString(filePath),
+      () => fallback,
+    )
+    return content.trim()
+  })

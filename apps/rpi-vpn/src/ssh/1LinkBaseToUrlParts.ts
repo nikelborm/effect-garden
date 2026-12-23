@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema'
-import * as SchemaGetter from 'effect/SchemaGetter'
-import * as SchemaTransformation from 'effect/SchemaTransformation'
+
+import { makeUrlPartsTransformation, urlPartsBaseFromUrl } from '../common.ts'
 
 const SshQueryWithoutUser = Schema.Struct({
   private_key: Schema.optionalKey(Schema.String),
@@ -42,55 +42,12 @@ export const SshUrlParts = Schema.Union([
   SshUrlPartsWithUsername,
 ])
 
-// URL <-> UrlParts getters. Decoding is pure extraction to the Encoded
-// side. Encoding builds the href string purely (Encoded username,
-// fragment and query are already %-encoded) and lets the built-in
-// urlFromString decode getter parse it, so an invalid host/port fails
-// as a typed issue instead of a thrown `new URL`.
-const sshUrlPartsFromUrl = SchemaGetter.transform<
-  typeof SshUrlParts.Encoded,
-  URL
->(url => {
-  const base = {
-    hostname: url.hostname,
-    port: url.port,
-    username: url.username,
-    ...(url.hash !== '' ? { fragment: url.hash.slice(1) } : {}),
-    query: url.searchParams,
-  }
-  return url.searchParams.get('user') !== null
-    ? { userFrom: 'query' as const, ...base }
-    : { userFrom: 'username' as const, ...base }
-})
-
-const hrefFromSshUrlParts = SchemaGetter.transform<
-  string,
+export const sshUrlPartsTransformation = makeUrlPartsTransformation<
   typeof SshUrlParts.Encoded
->(parts => {
-  const query = parts.query.toString()
-  const segments = ['ssh://', parts.username, '@', parts.hostname]
-  if (parts.port !== '') segments.push(`:${parts.port}`)
-  if (query !== '') segments.push(`?${query}`)
-  if (parts.fragment !== undefined) segments.push(`#${parts.fragment}`)
-  return segments.join('')
-})
-
-const urlFromSshUrlParts = SchemaGetter.compose(
-  hrefFromSshUrlParts,
-  SchemaTransformation.urlFromString.decode,
-)
-
-export const sshUrlPartsTransformation =
-  SchemaTransformation.makeTransformation({
-    decode: sshUrlPartsFromUrl,
-    encode: urlFromSshUrlParts,
-  })
-
-// Link codec base: one subscription URI line decoded to a URL, so the
-// Link assembler can check the protocol and decode on to UrlParts.
-export const LinkUrl = Schema.Trim.pipe(
-  Schema.check(Schema.isPattern(/^[a-z][a-z0-9+.-]*:\/\//i)),
-  Schema.decodeTo(Schema.URL, SchemaTransformation.urlFromString),
+>('ssh://', url =>
+  url.searchParams.get('user') !== null
+    ? { userFrom: 'query' as const, ...urlPartsBaseFromUrl(url) }
+    : { userFrom: 'username' as const, ...urlPartsBaseFromUrl(url) },
 )
 
 export const isSshUrl = Schema.makeFilter(

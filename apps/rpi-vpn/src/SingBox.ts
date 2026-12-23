@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect'
 import * as Schema from 'effect/Schema'
 
 import type { RouteRuleConfig, UserConfig } from './Config.ts'
+import { optionalStringArray } from './common.ts'
 import { sha256Hex } from './Hash.ts'
 import {
   HyTwoOutbound,
@@ -98,8 +99,8 @@ export interface DnsServer extends Identity<typeof DnsServer.Type> {}
 export const DnsRule = Schema.Struct({
   action: Schema.Literal('route'),
   server: Schema.String,
-  domain_suffix: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-  rule_set: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  domain_suffix: optionalStringArray,
+  rule_set: optionalStringArray,
 })
 
 export interface DnsRule extends Identity<typeof DnsRule.Type> {}
@@ -119,11 +120,11 @@ export const RouteRule = Schema.Struct({
   outbound: Schema.optionalKey(Schema.String),
   server: Schema.optionalKey(Schema.String),
   protocol: Schema.optionalKey(Schema.String),
-  domain_suffix: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-  ip_cidr: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-  rule_set: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-  process_name: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-  process_path: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  domain_suffix: optionalStringArray,
+  ip_cidr: optionalStringArray,
+  rule_set: optionalStringArray,
+  process_name: optionalStringArray,
+  process_path: optionalStringArray,
 })
 
 export interface RouteRule extends Identity<typeof RouteRule.Type> {}
@@ -193,28 +194,30 @@ const { resolveRuleSet } = method('resolveRuleSet')(function* (
   config: UserConfig,
   collected: Map<string, RemoteRuleSet>,
 ) {
-  if (entry.startsWith('http://') || entry.startsWith('https://')) {
-    const tag = yield* urlRuleSetTag(entry)
-    collected.set(tag, {
-      type: 'remote',
-      tag,
-      format: 'binary',
-      url: entry,
-      update_interval: '1d',
-    })
-    return tag
-  }
-  const url = config.ruleSetUrls[entry]
+  const isUrl = entry.startsWith('http://') || entry.startsWith('https://')
+  const url = isUrl ? entry : config.ruleSetUrls[entry]
   if (url === undefined)
     return yield* SingBoxError.fromMessage`unknown built-in rule-set "${entry}" (add it to ruleSetUrls)`
-  collected.set(entry, {
+  const tag = isUrl ? yield* urlRuleSetTag(entry) : entry
+  collected.set(tag, {
     type: 'remote',
-    tag: entry,
+    tag,
     format: 'binary',
     url,
     update_interval: '1d',
   })
-  return entry
+  return tag
+})
+
+const { resolveRuleSets } = method('resolveRuleSets')(function* (
+  entries: ReadonlyArray<string>,
+  config: UserConfig,
+  collected: Map<string, RemoteRuleSet>,
+) {
+  const tags: Array<string> = []
+  for (const entry of entries)
+    tags.push(yield* resolveRuleSet(entry, config, collected))
+  return tags
 })
 
 const { remoteDnsServers } = method('remoteDnsServers')(function* (
@@ -267,12 +270,11 @@ const { splitRule } = method('splitRule')(function* (
     out.push({ ...base, domain_suffix: rule.domainSuffix })
   if (rule.ipCidr.length > 0)
     out.push({ ...base, ip_cidr: rule.ipCidr.map(toPrefix) })
-  if (rule.ruleSet.length > 0) {
-    const tags: Array<string> = []
-    for (const entry of rule.ruleSet)
-      tags.push(yield* resolveRuleSet(entry, config, collected))
-    out.push({ ...base, rule_set: tags })
-  }
+  if (rule.ruleSet.length > 0)
+    out.push({
+      ...base,
+      rule_set: yield* resolveRuleSets(rule.ruleSet, config, collected),
+    })
   if (out.length === 0)
     return yield* SingBoxError.fromMessage`route rule "${rule.name}" has no matchers`
   return out
@@ -314,12 +316,12 @@ export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
         domain_suffix: rule.domainSuffix,
       })
     const geosites = rule.ruleSet.filter(entry => entry.startsWith('geosite-'))
-    if (geosites.length > 0) {
-      const tags: Array<string> = []
-      for (const entry of geosites)
-        tags.push(yield* resolveRuleSet(entry, config, collectedRuleSets))
-      dnsRules.push({ action: 'route', server, rule_set: tags })
-    }
+    if (geosites.length > 0)
+      dnsRules.push({
+        action: 'route',
+        server,
+        rule_set: yield* resolveRuleSets(geosites, config, collectedRuleSets),
+      })
   }
 
   const directIpCidrs = config.rules

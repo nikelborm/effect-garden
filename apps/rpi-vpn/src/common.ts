@@ -1,12 +1,113 @@
 import * as Schema from 'effect/Schema'
+import * as SchemaGetter from 'effect/SchemaGetter'
 import * as SchemaTransformation from 'effect/SchemaTransformation'
 
-// Link codec: the Encoded side is one subscription URI line and the Type
-// side is the sing-box outbound above, so the outbound schema stays usable
-// as plain JSON in the rendered sing-box config.
-export const SubUrlFromString = Schema.Trim.pipe(
+// Shared pieces of the per-protocol link codecs (`./hysteria/`, `./ssh/`):
+// the Encoded side is one subscription URI line and the Type side is the
+// sing-box outbound, so the outbound schema stays usable as plain JSON in
+// the rendered sing-box config.
+
+// Link codec base: one subscription URI line decoded to a URL, so the
+// Link assembler can check the protocol and decode on to UrlParts.
+export const LinkUrl = Schema.Trim.pipe(
   Schema.check(Schema.isPattern(/^[a-z][a-z0-9+.-]*:\/\//i)),
   // TODO: why not Schema.decodeTo(Schema.URLFromString), ??
   Schema.decodeTo(Schema.URL, SchemaTransformation.urlFromString),
-  Schema.revealCodec,
 )
+
+// The fields every protocol's UrlParts Encoded side shares. Decoding is
+// pure extraction from the URL; encoding builds the href string purely
+// (Encoded username, fragment and query are already %-encoded) and lets the
+// built-in urlFromString decode getter parse it, so an invalid host/port
+// fails as a typed issue instead of a thrown `new URL`.
+export interface UrlPartsEncodedBase {
+  readonly hostname: string
+  readonly port: string
+  readonly username: string
+  readonly fragment?: string
+  readonly query: URLSearchParams
+}
+
+export const urlPartsBaseFromUrl = (url: URL): UrlPartsEncodedBase => ({
+  hostname: url.hostname,
+  port: url.port,
+  username: url.username,
+  ...(url.hash !== '' ? { fragment: url.hash.slice(1) } : {}),
+  query: url.searchParams,
+})
+
+export const hrefFromUrlParts = (
+  scheme: string,
+  parts: UrlPartsEncodedBase,
+): string => {
+  const query = parts.query.toString()
+  const segments = [scheme, parts.username, '@', parts.hostname]
+  if (parts.port !== '') segments.push(`:${parts.port}`)
+  if (query !== '') segments.push(`?${query}`)
+  if (parts.fragment !== undefined) segments.push(`#${parts.fragment}`)
+  return segments.join('')
+}
+
+// URL <-> UrlParts getters, parameterized by scheme. A protocol whose
+// decode needs more than extraction (ssh's `userFrom` discriminator) wraps
+// `urlPartsBaseFromUrl` itself instead of using this.
+export const makeUrlPartsTransformation = <Encoded extends UrlPartsEncodedBase>(
+  scheme: string,
+  decode: (url: URL) => Encoded,
+) =>
+  SchemaTransformation.makeTransformation({
+    decode: SchemaGetter.transform<Encoded, URL>(decode),
+    encode: SchemaGetter.compose(
+      SchemaGetter.transform<string, Encoded>(parts =>
+        hrefFromUrlParts(scheme, parts),
+      ),
+      SchemaTransformation.urlFromString.decode,
+    ) as SchemaGetter.Getter<URL, Encoded, never>,
+  })
+
+export const outboundCommonFields = {
+  tag: Schema.String,
+  server: Schema.String,
+  server_port: Schema.Finite,
+}
+
+// The fields every sing-box outbound shares, in both directions:
+// tag falls back to the hostname, and a missing port takes the protocol's
+// default.
+export interface UrlPartsBase {
+  readonly hostname: string
+  readonly port: string
+  readonly fragment?: string
+}
+
+export const outboundBaseFromUrlParts = <Type extends string>(
+  type: Type,
+  parts: UrlPartsBase,
+  defaultPort: number,
+) => ({
+  type,
+  tag: parts.fragment ?? parts.hostname,
+  server: parts.hostname,
+  server_port: parts.port !== '' ? Number(parts.port) : defaultPort,
+})
+
+export const urlPartsBaseFromOutbound = (outbound: {
+  readonly server: string
+  readonly server_port: number
+  readonly tag: string
+}) => ({
+  hostname: outbound.server,
+  port: String(outbound.server_port),
+  fragment: outbound.tag,
+})
+
+export const optionalStringArray = Schema.String.pipe(
+  Schema.Array,
+  Schema.optionalKey,
+)
+
+// JSON-string codec with the 2-space pretty printing every persisted JSON
+// file in this app uses (user config, rendered sing-box config,
+// last-update record).
+export const jsonStringCodec = <S extends Schema.Constraint>(schema: S) =>
+  Schema.fromJsonString(schema, { space: 2 })

@@ -20,14 +20,21 @@ import {
   RPI_VPN_CONFIG_ENV_NAME,
   RPI_VPN_STATE_DIR_ENV_NAME,
 } from './constants.ts'
-import { daemon, ensureSingBox, setEnabled, stopSingBox } from './Daemon.ts'
+import {
+  checkSingBox,
+  daemon,
+  ensureSingBox,
+  isEnabled,
+  setEnabled,
+  stopSingBox,
+} from './Daemon.ts'
 import { installSingBox, installSystemd } from './Install.ts'
 import {
   applyKillSwitch,
   killSwitchIsActive,
   removeKillSwitch,
 } from './KillSwitch.ts'
-import { Paths } from './Paths.ts'
+import { Paths, readTrimmedFileOr } from './Paths.ts'
 import { findInPath, runCaptureOrEcho } from './Process.ts'
 import {
   decodeSubscriptionDocument,
@@ -68,6 +75,28 @@ const pathsLayerOf = (flags: {
     stateDirPath: Option.getOrUndefined(flags.stateDir),
   })
 
+// Every command below takes `pathFlags` (or `selectConfig`, which extends
+// it) and gets its Paths layer from those flags.
+// TODO: PR to effect to add NoInfer to layer's creator
+const withPathsCommand =
+  (description: string) =>
+  <
+    Name extends string,
+    Input extends {
+      readonly config: Option.Option<string>
+      readonly stateDir: Option.Option<string>
+    },
+    ContextInput,
+    E,
+    R,
+  >(
+    command: Command.Command<Name, Input, ContextInput, E, R>,
+  ) =>
+    command.pipe(
+      Command.withDescription(description),
+      Command.provide(pathsLayerOf),
+    )
+
 const daemonCommand = Command.make('daemon', {}, daemon).pipe(
   Command.withDescription(
     'Run the manager daemon (systemd entrypoint; supervises sing-box, daily cron updates)',
@@ -79,7 +108,7 @@ const { updateCommand: updateCommandFn } = method('updateCommand')(
   function* () {
     const config = yield* loadConfig
     const result = yield* updateSubscription(config, true)
-    yield* Console.log(
+    yield* Effect.log(
       `updated: ${result.profiles.length} profiles (${result.profiles.join(', ')}), selected=${result.selected}, ` +
         `config ${result.changed ? 'changed (daemon will restart sing-box)' : 'unchanged'}`,
     )
@@ -87,28 +116,25 @@ const { updateCommand: updateCommandFn } = method('updateCommand')(
 )
 
 const updateCommand = Command.make('update', pathFlags, updateCommandFn).pipe(
-  Command.withDescription(
+  withPathsCommand(
     'Fetch the subscription, re-render sing-box config if it changed',
   ),
-  // TODO: PR to effect to add NoInfer to layer's creator
-  Command.provide(pathsLayerOf),
 )
 
 const { renderCommand: renderCommandFn } = method('renderCommand')(
   function* () {
     const config = yield* loadConfig
     const result = yield* renderFromRaw(config, yield* readCachedRaw)
-    yield* Console.log(
+    yield* Effect.log(
       `rendered from cache: selected=${result.selected}, changed=${result.changed}`,
     )
   },
 )
 
 const renderCommand = Command.make('render', pathFlags, renderCommandFn).pipe(
-  Command.withDescription(
+  withPathsCommand(
     'Re-render sing-box config from the cached subscription (no network)',
   ),
-  Command.provide(pathsLayerOf),
 )
 
 const { checkCommand: checkCommandFn } = method('checkCommand')(function* () {
@@ -116,18 +142,16 @@ const { checkCommand: checkCommandFn } = method('checkCommand')(function* () {
   const singBox = yield* findInPath(singBoxBinaryName)
   if (Option.isNone(singBox))
     return yield* CliError.fromMessage`sing-box not found in PATH — run \`rpi-vpn install sing-box\``
-  const result =
-    yield* runCaptureOrEcho`${singBox.value} check --config ${singBoxConfigFilePath}`
+  const result = yield* checkSingBox(singBox.value, singBoxConfigFilePath)
   if (result.code !== 0)
     return yield* CliError.fromMessage`sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`
-  yield* Console.log(`sing-box check ok (${singBox.value})`)
+  yield* Effect.log(`sing-box check ok (${singBox.value})`)
 })
 
 const checkCommand = Command.make('check', pathFlags, checkCommandFn).pipe(
-  Command.withDescription(
+  withPathsCommand(
     'Validate the rendered config with the sing-box found in PATH',
   ),
-  Command.provide(pathsLayerOf),
 )
 
 const { statusCommand: statusCommandFn } = method('statusCommand')(
@@ -138,54 +162,41 @@ const { statusCommand: statusCommandFn } = method('statusCommand')(
       singBoxBinaryName,
       singBoxUnitName,
       tunInterfacePath,
-      enabledFilePath,
       lastUpdateFilePath,
     } = yield* Paths
     const fs = yield* FileSystem.FileSystem
-    const print = (line: string) => Console.log(line)
     const config = yield* Effect.orElseSucceed(loadConfig, () => undefined)
-    yield* print(
+    yield* Effect.log(
       `config: ${configFilePath} ${config !== undefined ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : '(missing/invalid)'}`,
     )
-    yield* print(`state: ${stateDirPath}`)
+    yield* Effect.log(`state: ${stateDirPath}`)
     const singBox = yield* findInPath(singBoxBinaryName)
-    if (Option.isNone(singBox)) yield* print('sing-box: NOT FOUND in PATH')
+    if (Option.isNone(singBox)) yield* Effect.log('sing-box: NOT FOUND in PATH')
     else {
       const version = yield* runCaptureOrEcho`${singBox.value} version`
-      yield* print(
+      yield* Effect.log(
         `sing-box: ${singBox.value} — ${version.stdout.split('\n')[0] ?? ''}`,
       )
     }
     const unit = yield* runCaptureOrEcho`systemctl is-active ${singBoxUnitName}`
-    yield* print(
+    yield* Effect.log(
       `sing-box unit (${singBoxUnitName}): ${unit.stdout.trim() || 'unknown'}`,
     )
     if (config !== undefined)
-      yield* print(
+      yield* Effect.log(
         `tun iface ${config.tunInterface}: ${yield* Effect.map(fs.exists(tunInterfacePath(config.tunInterface)), exists => (exists ? 'present' : 'absent'))}`,
       )
-    yield* print(
+    yield* Effect.log(
       `kill-switch: ${yield* Effect.map(killSwitchIsActive, active => (active ? 'active marker present' : 'not marked active'))}`,
     )
-    const enabledFileContent = yield* Effect.orElseSucceed(
-      fs.readFileString(enabledFilePath),
-      () => '1',
-    )
-    yield* print(`desired enabled: ${enabledFileContent.trim() !== '0'}`)
-    const lastUpdateFileContent = yield* Effect.orElseSucceed(
-      fs.readFileString(lastUpdateFilePath),
-      () => '',
-    )
-    if (lastUpdateFileContent.trim() !== '')
-      yield* print(`last update: ${lastUpdateFileContent.trim()}`)
+    yield* Effect.log(`desired enabled: ${yield* isEnabled}`)
+    const lastUpdate = yield* readTrimmedFileOr(lastUpdateFilePath)
+    if (lastUpdate !== '') yield* Effect.log(`last update: ${lastUpdate}`)
   },
 )
 
 const statusCommand = Command.make('status', pathFlags, statusCommandFn).pipe(
-  Command.withDescription(
-    'Show config, sing-box, unit, TUN and kill-switch status',
-  ),
-  Command.provide(pathsLayerOf),
+  withPathsCommand('Show config, sing-box, unit, TUN and kill-switch status'),
 )
 
 const selectConfig = {
@@ -209,7 +220,7 @@ const { selectCommand: selectCommandFn } = method('selectCommand')(function* (
   const updated = { ...config, selectedProfile: flags.profile }
   yield* saveConfig(updated)
   yield* renderFromRaw(updated, yield* readCachedRaw)
-  yield* Console.log(
+  yield* Effect.log(
     `selected profile: ${flags.profile} (daemon will restart sing-box with the new config)`,
   )
 })
@@ -218,23 +229,19 @@ const selectCommand = Command.make(
   'select',
   selectConfig,
   selectCommandFn,
-).pipe(
-  Command.withDescription('Choose the default proxy profile and re-render'),
-  Command.provide(pathsLayerOf),
-)
+).pipe(withPathsCommand('Choose the default proxy profile and re-render'))
 
 const { upCommand: upCommandFn } = method('upCommand')(function* () {
   const config = yield* loadConfig
   yield* setEnabled(true)
   yield* ensureSingBox(config)
-  yield* Console.log('vpn desired state: up')
+  yield* Effect.log('vpn desired state: up')
 })
 
 const upCommand = Command.make('up', pathFlags, upCommandFn).pipe(
-  Command.withDescription(
+  withPathsCommand(
     'Mark VPN desired and ensure sing-box + kill-switch are running',
   ),
-  Command.provide(pathsLayerOf),
 )
 
 const { downCommand: downCommandFn } = method('downCommand')(function* () {
@@ -244,59 +251,47 @@ const { downCommand: downCommandFn } = method('downCommand')(function* () {
   yield* removeKillSwitch
   const fs = yield* FileSystem.FileSystem
   yield* Effect.ignore(fs.remove(runningHashFilePath))
-  yield* Console.log(
+  yield* Effect.log(
     'vpn desired state: down (sing-box stopped, kill-switch removed)',
   )
 })
 
 const downCommand = Command.make('down', pathFlags, downCommandFn).pipe(
-  Command.withDescription(
+  withPathsCommand(
     'Stop sing-box and remove the kill-switch (explicit fail-open)',
   ),
-  Command.provide(pathsLayerOf),
 )
 
+// `apply-boot` is the same application without the announcement: the boot
+// unit runs it oneshot, where a log line is just noise.
 const { killSwitchApply: killSwitchApplyFn } = method('killSwitchApply')(
-  function* () {
+  function* (announce: boolean) {
     const config = yield* loadConfig
     yield* applyKillSwitch(config, yield* desiredOutbounds)
-    yield* Console.log('kill-switch applied')
+    if (announce) yield* Effect.log('kill-switch applied')
   },
 )
 
-const killSwitchApply = Command.make(
-  'apply',
-  pathFlags,
-  killSwitchApplyFn,
+const killSwitchApply = Command.make('apply', pathFlags, () =>
+  killSwitchApplyFn(true),
 ).pipe(
-  Command.withDescription(
+  withPathsCommand(
     'Apply the nftables kill-switch from the current rendered config',
   ),
-  Command.provide(pathsLayerOf),
 )
 
-const { killSwitchApplyBoot: killSwitchApplyBootFn } = method(
-  'killSwitchApplyBoot',
-)(function* () {
-  const config = yield* loadConfig
-  yield* applyKillSwitch(config, yield* desiredOutbounds)
-})
-
-const killSwitchApplyBoot = Command.make(
-  'apply-boot',
-  pathFlags,
-  killSwitchApplyBootFn,
+const killSwitchApplyBoot = Command.make('apply-boot', pathFlags, () =>
+  killSwitchApplyFn(false),
 ).pipe(
-  Command.withDescription(
+  withPathsCommand(
     'Boot-time kill-switch application (systemd oneshot entrypoint)',
   ),
-  Command.provide(pathsLayerOf),
 )
 
 const { killSwitchRemove: killSwitchRemoveFn } = method('killSwitchRemove')(
   function* () {
     yield* removeKillSwitch
-    yield* Console.log('kill-switch removed')
+    yield* Effect.log('kill-switch removed')
   },
 )
 
@@ -304,10 +299,7 @@ const killSwitchRemove = Command.make(
   'remove',
   pathFlags,
   killSwitchRemoveFn,
-).pipe(
-  Command.withDescription('Remove the nftables kill-switch table'),
-  Command.provide(pathsLayerOf),
-)
+).pipe(withPathsCommand('Remove the nftables kill-switch table'))
 
 const killSwitchCommand = Command.make('killswitch').pipe(
   Command.withDescription('Manage the fail-closed nftables kill-switch'),
@@ -330,10 +322,9 @@ const installSystemdCommand = Command.make(
   pathFlags,
   installSystemd,
 ).pipe(
-  Command.withDescription(
+  withPathsCommand(
     'Install manager + boot kill-switch systemd units (sudo, interactive)',
   ),
-  Command.provide(pathsLayerOf),
 )
 
 const installCommand = Command.make('install').pipe(

@@ -12,8 +12,9 @@ import * as Path from 'effect/Path'
 import * as Schema from 'effect/Schema'
 
 import type { UserConfig } from './Config.ts'
+import { jsonStringCodec } from './common.ts'
 import { sha256Hex } from './Hash.ts'
-import { Paths } from './Paths.ts'
+import { Paths, readTrimmedFileOr } from './Paths.ts'
 import { runCaptureOrEcho } from './Process.ts'
 import { renderSingBoxConfig, SingBoxConfig } from './SingBox.ts'
 import {
@@ -28,9 +29,7 @@ export class UpdateError extends TaggedMessageError<UpdateError>()(
   'UpdateError',
 ) {}
 
-const SingBoxConfigFromJsonString = Schema.fromJsonString(SingBoxConfig, {
-  space: 2,
-})
+const SingBoxConfigFromJsonString = jsonStringCodec(SingBoxConfig)
 const encodeSingBoxConfigToJsonString = Schema.encodeEffect(
   SingBoxConfigFromJsonString,
 )
@@ -41,9 +40,7 @@ const LastUpdate = Schema.Struct({
   selected: Schema.String,
   profiles: Schema.Array(Schema.String),
 })
-const LastUpdateFromJsonString = Schema.fromJsonString(LastUpdate, {
-  space: 2,
-})
+const LastUpdateFromJsonString = jsonStringCodec(LastUpdate)
 const encodeLastUpdateToJsonString = Schema.encodeEffect(
   LastUpdateFromJsonString,
 )
@@ -53,8 +50,7 @@ const DesiredOutboundsFile = Schema.Struct({
     server: Schema.optionalKey(Schema.String),
   }).pipe(Schema.Array, Schema.optionalKey),
 })
-const DesiredOutboundsFileFromJsonString =
-  Schema.fromJsonString(DesiredOutboundsFile)
+const DesiredOutboundsFileFromJsonString = jsonStringCodec(DesiredOutboundsFile)
 const decodeDesiredOutboundsFileFromJsonString = Schema.decodeEffect(
   DesiredOutboundsFileFromJsonString,
 )
@@ -189,11 +185,7 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
   )
   const text = `${encodedConfig}\n`
   const hash = yield* sha256Hex(text)
-  const desiredHashFileContent = yield* Effect.orElseSucceed(
-    fs.readFileString(desiredHashFilePath),
-    () => '',
-  )
-  const changed = desiredHashFileContent.trim() !== hash
+  const changed = (yield* readTrimmedFileOr(desiredHashFilePath)) !== hash
   if (changed) {
     yield* writeSecretFile(singBoxConfigFilePath, text)
     yield* fs.writeFileString(desiredHashFilePath, `${hash}\n`)
