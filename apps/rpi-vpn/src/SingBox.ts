@@ -3,6 +3,7 @@ import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 import type { Identity } from '@evadev/effect-helpers/Identity.ts'
 
 import * as Effect from 'effect/Effect'
+import * as IpInterface from 'effect/net/IpInterface'
 import * as Schema from 'effect/Schema'
 
 import type { RouteRuleConfig, UserConfig } from './Config.ts'
@@ -65,10 +66,10 @@ export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
 
   const directIpCidrs = config.rules
     .filter(routeRuleConfig => routeRuleConfig.outbound === 'direct')
-    .flatMap(routeRuleConfig => routeRuleConfig.ipCidr.map(toPrefix))
+    .flatMap(routeRuleConfig => routeRuleConfig.ipCidr)
   const tunRouteExcludeAddresses = dedupe(
     [...config.privateCidrs, ...config.lanCidrs, ...directIpCidrs].map(
-      toPrefix,
+      IpInterface.format,
     ),
   )
 
@@ -82,7 +83,7 @@ export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
       type: 'tun',
       tag: 'tun-in',
       interface_name: config.tunInterface,
-      address: config.tunAddress,
+      address: config.tunAddress.map(IpInterface.format),
       mtu: config.tunMtu,
       auto_route: true,
       strict_route: false,
@@ -162,7 +163,7 @@ const { splitRule } = method('splitRule')(function* (
   if (routeRuleConfig.ipCidr.length > 0)
     splitRouteRules.push({
       ...baseRouteRule,
-      ip_cidr: routeRuleConfig.ipCidr.map(toPrefix),
+      ip_cidr: routeRuleConfig.ipCidr.map(IpInterface.format),
     })
   if (routeRuleConfig.ruleSet.length > 0)
     splitRouteRules.push({
@@ -421,12 +422,3 @@ export interface RenderedConfig extends Identity<typeof RenderedConfig.Type> {}
 const dedupe = (cidrOrIpValues: ReadonlyArray<string>): Array<string> => [
   ...new Set(cidrOrIpValues),
 ]
-
-// Upstream sing-box parses these fields as netip.Prefix: a bare IP is an
-// error there (Throne configs carry bare IPs in ip lists), so add the host mask.
-const toPrefix = (ipOrCidrValue: string): string =>
-  ipOrCidrValue.includes('/')
-    ? ipOrCidrValue
-    : ipOrCidrValue.includes(':')
-      ? `${ipOrCidrValue}/128`
-      : `${ipOrCidrValue}/32`

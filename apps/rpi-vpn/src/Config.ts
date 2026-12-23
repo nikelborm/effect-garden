@@ -60,7 +60,12 @@ export const RouteRuleConfig = Schema.Struct({
   // "" = any protocol. "dns" renders as a hijack-dns rule.
   protocol: Schema.String,
   domainSuffix: Schema.Array(Schema.String),
-  ipCidr: Schema.Array(Schema.String),
+  // IpInterface, not IpNetwork: sing-box parses these lists as
+  // netip.Prefix, which accepts bare IPs (the renderer adds the host
+  // prefix) and host-bits prefixes like 127.0.0.1/8. IpNetworkFromString
+  // is canonical-network-only and would reject both. Same for the
+  // CIDR-ish UserConfig fields below.
+  ipCidr: Schema.Array(Schema.IpInterfaceFromString),
   // Built-in rule-set tag (see `ruleSetUrls`) or an https .srs URL.
   ruleSet: Schema.Array(Schema.String),
   processName: Schema.Array(Schema.String),
@@ -78,16 +83,16 @@ export const UserConfig = Schema.Struct({
   // Cron expression (Effect Cron) for subscription refreshes.
   updateCron: Schema.String,
   tunInterface: Schema.String,
-  tunAddress: Schema.Array(Schema.String),
+  tunAddress: Schema.Array(Schema.IpInterfaceFromString),
   tunMtu: Schema.Finite,
   mixedPort: Schema.Finite,
   // dns:// URLs understood by the renderer: "tls://8.8.8.8", "https://8.8.8.8/dns-query".
   dnsRemoteUrls: Schema.Array(Schema.String),
   dnsDisableCache: Schema.Boolean,
   // Ranges excluded from the TUN at kernel level (route_exclude_address).
-  privateCidrs: Schema.Array(Schema.String),
+  privateCidrs: Schema.Array(Schema.IpInterfaceFromString),
   // LAN ranges: also excluded from TUN and accepted in/out by the kill-switch.
-  lanCidrs: Schema.Array(Schema.String),
+  lanCidrs: Schema.Array(Schema.IpInterfaceFromString),
   killSwitchEnabled: Schema.Boolean,
   // System user the sing-box child runs as (created by the SagerNet package).
   // "" means root.

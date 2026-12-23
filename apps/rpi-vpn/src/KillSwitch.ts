@@ -3,6 +3,10 @@ import { TaggedMessageError } from '@evadev/effect-helpers/Errors.ts'
 
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
+import * as Host from 'effect/net/Host'
+import * as IpInterface from 'effect/net/IpInterface'
+import * as NetAddress from 'effect/net/NetAddress'
+import * as Result from 'effect/Result'
 
 import type { UserConfig } from './Config.ts'
 import { sha256Hex } from './Hash.ts'
@@ -23,7 +27,7 @@ export const { applyKillSwitch } = method('applyKillSwitch')(function* (
   } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const singBoxUserUid = yield* getSingBoxUserUid(config)
-  const renderedKillSwitchNftScript = renderKillSwitch(
+  const renderedKillSwitchNftScript = yield* renderKillSwitch(
     config,
     outbounds,
     singBoxUserUid,
@@ -90,18 +94,32 @@ export const killSwitchIsActive = Effect.gen(function* () {
 // - the proxy server endpoints themselves, so the child can bootstrap even
 //   before its uid is known
 // Everything else (non-LAN egress by other uids) is dropped.
-export const renderKillSwitch = (
+export const { renderKillSwitch } = method('renderKillSwitch')(function* (
   config: UserConfig,
   outbounds: ReadonlyArray<{ readonly server: string }>,
   singBoxUserUid: number | undefined,
-): string => {
-  const proxyServerIpv4Addresses = outbounds
-    .map(outbound => outbound.server)
-    .filter(isIpv4)
-  const proxyServerIpv6Addresses = outbounds
-    .map(outbound => outbound.server)
-    .filter(isIpv6)
-  const lanCidrs = [...config.lanCidrs]
+) {
+  const proxyServerIpv4Addresses: Array<string> = []
+  const proxyServerIpv6Addresses: Array<string> = []
+  for (const outbound of outbounds) {
+    // @effect-diagnostics-next-line experimentalApiUsage:off
+    const hostResult = Host.hostFromString(outbound.server)
+    if (Result.isFailure(hostResult))
+      return yield* KillSwitchError.fromMessage`proxy server "${outbound.server}" is not a valid IP or domain name: ${hostResult.failure.message}`
+    const host = hostResult.success
+    if (NetAddress.isIpv4Address(host))
+      proxyServerIpv4Addresses.push(NetAddress.formatIp(host))
+    else if (NetAddress.isIpv6Address(host))
+      proxyServerIpv6Addresses.push(NetAddress.formatIp(host))
+    // Domain names and scoped IPv6 literals cannot be nft set elements;
+    // only numeric proxy endpoints get an explicit accept.
+  }
+  const lanIpv4Cidrs = config.lanCidrs
+    .filter(lanCidr => NetAddress.isIpv4Address(lanCidr.address))
+    .map(IpInterface.format)
+  const lanIpv6Cidrs = config.lanCidrs
+    .filter(lanCidr => NetAddress.isIpv6Address(lanCidr.address))
+    .map(IpInterface.format)
 
   const setBlock = (
     nftSetName: string,
@@ -115,11 +133,21 @@ export const renderKillSwitch = (
   const singBoxUserUidAcceptRule =
     singBoxUserUid !== undefined ? `meta skuid ${singBoxUserUid} accept` : ''
 
-  const lanDestinationAcceptRule =
-    lanCidrs.length > 0 ? `ip daddr ${setLiteral(lanCidrs)} accept` : ''
+  const lanIpv4DestinationAcceptRule =
+    lanIpv4Cidrs.length > 0 ? `ip daddr ${setLiteral(lanIpv4Cidrs)} accept` : ''
 
-  const lanSourceAcceptRule =
-    lanCidrs.length > 0 ? `ip saddr ${setLiteral(lanCidrs)} accept` : ''
+  const lanIpv6DestinationAcceptRule =
+    lanIpv6Cidrs.length > 0
+      ? `ip6 daddr ${setLiteral(lanIpv6Cidrs)} accept`
+      : ''
+
+  const lanIpv4SourceAcceptRule =
+    lanIpv4Cidrs.length > 0 ? `ip saddr ${setLiteral(lanIpv4Cidrs)} accept` : ''
+
+  const lanIpv6SourceAcceptRule =
+    lanIpv6Cidrs.length > 0
+      ? `ip6 saddr ${setLiteral(lanIpv6Cidrs)} accept`
+      : ''
 
   // Gateway use is a later step; until then nothing is forwarded, ever.
   return `table inet rpi_vpn {
@@ -131,7 +159,8 @@ export const renderKillSwitch = (
       ct state established,related accept
       ${singBoxUserUidAcceptRule}
       oifname "${config.tunInterface}" accept
-      ${lanDestinationAcceptRule}
+      ${lanIpv4DestinationAcceptRule}
+      ${lanIpv6DestinationAcceptRule}
       ip daddr 255.255.255.255/32 accept
       ip daddr @proxy_ipv4 accept
       ip6 daddr @proxy_ipv6 accept
@@ -140,13 +169,14 @@ export const renderKillSwitch = (
       type filter hook input priority 100; policy drop;
       iifname "lo" accept
       ct state established,related accept
-      ${lanSourceAcceptRule}
+      ${lanIpv4SourceAcceptRule}
+      ${lanIpv6SourceAcceptRule}
     }
     chain forward {
       type filter hook forward priority 100; policy drop;
     }
   }`
-}
+})
 
 export const { getSingBoxUserUid } = method('getSingBoxUserUid')(function* (
   config: UserConfig,
@@ -164,11 +194,6 @@ export const { getSingBoxUserUid } = method('getSingBoxUserUid')(function* (
 export class KillSwitchError extends TaggedMessageError<KillSwitchError>()(
   'KillSwitchError',
 ) {}
-
-const isIpv4 = (address: string): boolean =>
-  /^\d{1,3}(\.\d{1,3}){3}$/.test(address)
-const isIpv6 = (address: string): boolean =>
-  /^[0-9a-fA-F:]+$/.test(address) && address.includes(':')
 
 const setLiteral = (setElementValues: ReadonlyArray<string>): string =>
   setElementValues.length > 0 ? `{ ${setElementValues.join(', ')} }` : `{ }`
