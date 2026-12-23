@@ -7,9 +7,12 @@ import * as Schema from 'effect/Schema'
 
 import type { RouteRuleConfig, UserConfig } from './Config.ts'
 import { sha256Hex } from './Hash.ts'
-import { HyTwoOutbound } from './Hysteria2.ts'
-import { SshOutbound } from './Ssh.ts'
+import {
+  HyTwoOutbound,
+  type HyTwoOutboundType,
+} from './hysteria/3PartsToOutbound.ts'
 import type { SubscriptionOutbound } from './Subscription.ts'
+import { SshOutbound } from './ssh/3PartsToOutbound.ts'
 
 const method = fn`SingBox`
 
@@ -45,7 +48,7 @@ export const Outbound = Schema.Union([
 ])
 
 export type Outbound =
-  HyTwoOutbound | SshOutbound | SelectorOutbound | DirectOutbound
+  HyTwoOutboundType | SshOutbound | SelectorOutbound | DirectOutbound
 
 export const TunInbound = Schema.Struct({
   type: Schema.Literal('tun'),
