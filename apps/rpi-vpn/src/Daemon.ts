@@ -58,10 +58,10 @@ const singBoxIsActive = Effect.gen(function* () {
   return result.stdout.trim() === 'active'
 })
 
-const { readHash } = method('readHash')(function* (file: string) {
+const { readHash } = method('readHash')(function* (hashFilePath: string) {
   const fs = yield* FileSystem.FileSystem
   const fileContent = yield* Effect.orElseSucceed(
-    fs.readFileString(file),
+    fs.readFileString(hashFilePath),
     () => '',
   )
   return fileContent.trim()

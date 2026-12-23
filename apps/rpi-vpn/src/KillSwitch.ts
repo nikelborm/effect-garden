@@ -45,49 +45,50 @@ export const renderKillSwitch = (
   const ipv4 = outbounds.map(outbound => outbound.server).filter(isIpv4)
   const ipv6 = outbounds.map(outbound => outbound.server).filter(isIpv6)
   const lan = [...config.lanCidrs]
+
   const setBlock = (
     name: string,
     type: string,
     values: ReadonlyArray<string>,
-  ): Array<string> => [
-    `  set ${name} {`,
-    `    type ${type}`,
-    ...(values.length > 0 ? [`    elements = ${setLiteral(values)}`] : []),
-    '  }',
-  ]
-  const lines = [
-    'table inet rpi_vpn {',
-    ...setBlock('proxy_ipv4', 'ipv4_addr', ipv4),
-    ...setBlock('proxy_ipv6', 'ipv6_addr', ipv6),
-    '  chain output {',
-    '    type filter hook output priority 100; policy drop;',
-    '    oifname "lo" accept',
-    '    ct state established,related accept',
-  ]
-  if (singBoxUid !== undefined)
-    lines.push(`    meta skuid ${singBoxUid} accept`)
-  lines.push(`    oifname "${config.tunInterface}" accept`)
-  if (lan.length > 0) lines.push(`    ip daddr ${setLiteral(lan)} accept`)
-  lines.push(
-    '    ip daddr 255.255.255.255/32 accept',
-    '    ip daddr @proxy_ipv4 accept',
-    '    ip6 daddr @proxy_ipv6 accept',
-    '  }',
-    '  chain input {',
-    '    type filter hook input priority 100; policy drop;',
-    '    iifname "lo" accept',
-    '    ct state established,related accept',
-  )
-  if (lan.length > 0) lines.push(`    ip saddr ${setLiteral(lan)} accept`)
-  lines.push(
-    '  }',
-    '  chain forward {',
-    // Gateway use is a later step; until then nothing is forwarded, ever.
-    '    type filter hook forward priority 100; policy drop;',
-    '  }',
-    '}',
-  )
-  return `${lines.join('\n')}\n`
+  ): string => `set ${name} {
+    type ${type}
+    ${values.length > 0 ? `elements = ${setLiteral(values)}\n` : ''}
+  }`
+
+  const singBoxUidRule =
+    singBoxUid !== undefined ? `meta skuid ${singBoxUid} accept` : ''
+
+  const lanOutputRule =
+    lan.length > 0 ? `ip daddr ${setLiteral(lan)} accept` : ''
+
+  const lanInputRule =
+    lan.length > 0 ? `ip saddr ${setLiteral(lan)} accept` : ''
+
+  // Gateway use is a later step; until then nothing is forwarded, ever.
+  return `table inet rpi_vpn {
+    ${setBlock('proxy_ipv4', 'ipv4_addr', ipv4)}
+    ${setBlock('proxy_ipv6', 'ipv6_addr', ipv6)}
+    chain output {
+      type filter hook output priority 100; policy drop;
+      oifname "lo" accept
+      ct state established,related accept
+      ${singBoxUidRule}
+      oifname "${config.tunInterface}" accept
+      ${lanOutputRule}
+      ip daddr 255.255.255.255/32 accept
+      ip daddr @proxy_ipv4 accept
+      ip6 daddr @proxy_ipv6 accept
+    }
+    chain input {
+      type filter hook input priority 100; policy drop;
+      iifname "lo" accept
+      ct state established,related accept
+      ${lanInputRule}
+    }
+    chain forward {
+      type filter hook forward priority 100; policy drop;
+    }
+  }`
 }
 
 export const { singBoxUid } = method('singBoxUid')(function* (
