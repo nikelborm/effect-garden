@@ -20,52 +20,61 @@ const method = fn`SingBox`
 export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
   config: UserConfig,
   outbounds: ReadonlyArray<SubscriptionOutbound>,
-  cacheFile: string,
+  cacheDbFilePath: string,
 ) {
   const profileNames = outbounds.map(outbound => outbound.tag)
   if (!profileNames.includes(config.selectedProfile))
     return yield* SingBoxError.fromMessage`selected profile "${config.selectedProfile}" not in subscription (available: ${profileNames.join(', ')})`
 
-  const collectedRuleSets = new Map<string, RemoteRuleSet>()
+  const collectedRemoteRuleSets = new Map<string, RemoteRuleSet>()
   const routeRules: Array<RouteRule> = [{ action: 'sniff' }]
   // No hosts/predefined DNS rule: upstream's hosts transport NXDOMAINs
   // whatever it cannot answer (Throne gates it with a fork-only field), so
   // an unconditional rule here would break all resolution. dns-local
   // (system resolver, incl. /etc/hosts) covers localhost instead.
   const dnsRules: Array<DnsRule> = []
-  for (const rule of config.rules) {
-    routeRules.push(...(yield* splitRule(rule, config, collectedRuleSets)))
+  for (const routeRuleConfig of config.rules) {
+    routeRules.push(
+      ...(yield* splitRule(routeRuleConfig, config, collectedRemoteRuleSets)),
+    )
     // Mirror direct/proxy sites into DNS so their names resolve through the
     // matching resolver instead of always through the remote one (Throne's
     // generated-DNS behaviour, kept deliberately).
-    const server = rule.outbound === 'proxy' ? 'dns-remote-0' : 'dns-local'
-    if (rule.domainSuffix.length > 0)
+    const dnsServerTag =
+      routeRuleConfig.outbound === 'proxy' ? 'dns-remote-0' : 'dns-local'
+    if (routeRuleConfig.domainSuffix.length > 0)
       dnsRules.push({
         action: 'route',
-        server,
-        domain_suffix: rule.domainSuffix,
+        server: dnsServerTag,
+        domain_suffix: routeRuleConfig.domainSuffix,
       })
-    const geosites = rule.ruleSet.filter(entry => entry.startsWith('geosite-'))
-    if (geosites.length > 0)
+    const geositeRuleSetEntries = routeRuleConfig.ruleSet.filter(ruleSetEntry =>
+      ruleSetEntry.startsWith('geosite-'),
+    )
+    if (geositeRuleSetEntries.length > 0)
       dnsRules.push({
         action: 'route',
-        server,
-        rule_set: yield* resolveRuleSets(geosites, config, collectedRuleSets),
+        server: dnsServerTag,
+        rule_set: yield* resolveRuleSets(
+          geositeRuleSetEntries,
+          config,
+          collectedRemoteRuleSets,
+        ),
       })
   }
 
   const directIpCidrs = config.rules
-    .filter(rule => rule.outbound === 'direct')
-    .flatMap(rule => rule.ipCidr.map(toPrefix))
-  const routeExclude = dedupe(
+    .filter(routeRuleConfig => routeRuleConfig.outbound === 'direct')
+    .flatMap(routeRuleConfig => routeRuleConfig.ipCidr.map(toPrefix))
+  const tunRouteExcludeAddresses = dedupe(
     [...config.privateCidrs, ...config.lanCidrs, ...directIpCidrs].map(
       toPrefix,
     ),
   )
 
-  const remotes = yield* remoteDnsServers(config)
-  const firstRemote = remotes[0]
-  if (firstRemote === undefined)
+  const remoteDnsServerList = yield* remoteDnsServers(config)
+  const firstRemoteDnsServer = remoteDnsServerList[0]
+  if (firstRemoteDnsServer === undefined)
     return yield* SingBoxError.fromMessage`dnsRemoteUrls must contain at least one server`
 
   const inbounds: Array<Inbound> = [
@@ -78,7 +87,7 @@ export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
       auto_route: true,
       strict_route: false,
       auto_redirect: false,
-      route_exclude_address: routeExclude,
+      route_exclude_address: tunRouteExcludeAddresses,
     },
   ]
   if (config.mixedPort > 0)
@@ -89,7 +98,7 @@ export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
       listen_port: config.mixedPort,
     })
 
-  const rendered: RenderedConfig = {
+  const renderedSingBoxConfig: RenderedConfig = {
     profileNames,
     config: {
       log: { level: 'info' },
@@ -105,9 +114,9 @@ export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
         { type: 'direct', tag: 'direct' },
       ],
       dns: {
-        servers: [{ type: 'local', tag: 'dns-local' }, ...remotes],
+        servers: [{ type: 'local', tag: 'dns-local' }, ...remoteDnsServerList],
         rules: dnsRules,
-        final: firstRemote.tag,
+        final: firstRemoteDnsServer.tag,
         disable_cache: config.dnsDisableCache,
         cache_capacity: 65536,
       },
@@ -116,112 +125,141 @@ export const { renderSingBoxConfig } = method('renderSingBoxConfig')(function* (
         final: 'proxy',
         auto_detect_interface: true,
         default_domain_resolver: 'dns-local',
-        rule_set: [...collectedRuleSets.values()],
+        rule_set: [...collectedRemoteRuleSets.values()],
       },
-      experimental: { cache_file: { enabled: true, path: cacheFile } },
+      experimental: { cache_file: { enabled: true, path: cacheDbFilePath } },
     },
   }
-  return rendered
+  return renderedSingBoxConfig
 })
 
 const { splitRule } = method('splitRule')(function* (
-  rule: RouteRuleConfig,
+  routeRuleConfig: RouteRuleConfig,
   config: UserConfig,
-  collected: Map<string, RemoteRuleSet>,
+  collectedRemoteRuleSets: Map<string, RemoteRuleSet>,
 ) {
-  const outbound = rule.outbound === 'proxy' ? 'proxy' : 'direct'
-  if (rule.protocol === 'dns')
+  const singBoxOutboundTag =
+    routeRuleConfig.outbound === 'proxy' ? 'proxy' : 'direct'
+  if (routeRuleConfig.protocol === 'dns')
     return [{ protocol: 'dns', action: 'hijack-dns' }]
-  const base = { action: 'route', outbound }
-  const out: Array<RouteRule> = []
-  if (rule.processPath.length > 0)
-    out.push({ ...base, process_path: rule.processPath })
-  if (rule.processName.length > 0)
-    out.push({ ...base, process_name: rule.processName })
-  if (rule.domainSuffix.length > 0)
-    out.push({ ...base, domain_suffix: rule.domainSuffix })
-  if (rule.ipCidr.length > 0)
-    out.push({ ...base, ip_cidr: rule.ipCidr.map(toPrefix) })
-  if (rule.ruleSet.length > 0)
-    out.push({
-      ...base,
-      rule_set: yield* resolveRuleSets(rule.ruleSet, config, collected),
+  const baseRouteRule = { action: 'route', outbound: singBoxOutboundTag }
+  const splitRouteRules: Array<RouteRule> = []
+  if (routeRuleConfig.processPath.length > 0)
+    splitRouteRules.push({
+      ...baseRouteRule,
+      process_path: routeRuleConfig.processPath,
     })
-  if (out.length === 0)
-    return yield* SingBoxError.fromMessage`route rule "${rule.name}" has no matchers`
-  return out
+  if (routeRuleConfig.processName.length > 0)
+    splitRouteRules.push({
+      ...baseRouteRule,
+      process_name: routeRuleConfig.processName,
+    })
+  if (routeRuleConfig.domainSuffix.length > 0)
+    splitRouteRules.push({
+      ...baseRouteRule,
+      domain_suffix: routeRuleConfig.domainSuffix,
+    })
+  if (routeRuleConfig.ipCidr.length > 0)
+    splitRouteRules.push({
+      ...baseRouteRule,
+      ip_cidr: routeRuleConfig.ipCidr.map(toPrefix),
+    })
+  if (routeRuleConfig.ruleSet.length > 0)
+    splitRouteRules.push({
+      ...baseRouteRule,
+      rule_set: yield* resolveRuleSets(
+        routeRuleConfig.ruleSet,
+        config,
+        collectedRemoteRuleSets,
+      ),
+    })
+  if (splitRouteRules.length === 0)
+    return yield* SingBoxError.fromMessage`route rule "${routeRuleConfig.name}" has no matchers`
+  return splitRouteRules
 })
 
 const { resolveRuleSets } = method('resolveRuleSets')(function* (
-  entries: ReadonlyArray<string>,
+  ruleSetEntries: ReadonlyArray<string>,
   config: UserConfig,
-  collected: Map<string, RemoteRuleSet>,
+  collectedRemoteRuleSets: Map<string, RemoteRuleSet>,
 ) {
-  const tags: Array<string> = []
-  for (const entry of entries)
-    tags.push(yield* resolveRuleSet(entry, config, collected))
-  return tags
+  const resolvedRuleSetTags: Array<string> = []
+  for (const ruleSetEntry of ruleSetEntries)
+    resolvedRuleSetTags.push(
+      yield* resolveRuleSet(ruleSetEntry, config, collectedRemoteRuleSets),
+    )
+  return resolvedRuleSetTags
 })
 
 const { resolveRuleSet } = method('resolveRuleSet')(function* (
-  entry: string,
+  ruleSetEntry: string,
   config: UserConfig,
-  collected: Map<string, RemoteRuleSet>,
+  collectedRemoteRuleSets: Map<string, RemoteRuleSet>,
 ) {
-  const isUrl = entry.startsWith('http://') || entry.startsWith('https://')
-  const url = isUrl ? entry : config.ruleSetUrls[entry]
-  if (url === undefined)
-    return yield* SingBoxError.fromMessage`unknown built-in rule-set "${entry}" (add it to ruleSetUrls)`
-  const tag = isUrl ? yield* urlRuleSetTag(entry) : entry
-  collected.set(tag, {
+  const entryIsUrl =
+    ruleSetEntry.startsWith('http://') || ruleSetEntry.startsWith('https://')
+  const ruleSetUrl = entryIsUrl
+    ? ruleSetEntry
+    : config.ruleSetUrls[ruleSetEntry]
+  if (ruleSetUrl === undefined)
+    return yield* SingBoxError.fromMessage`unknown built-in rule-set "${ruleSetEntry}" (add it to ruleSetUrls)`
+  const ruleSetTag = entryIsUrl
+    ? yield* urlRuleSetTag(ruleSetEntry)
+    : ruleSetEntry
+  collectedRemoteRuleSets.set(ruleSetTag, {
     type: 'remote',
-    tag,
+    tag: ruleSetTag,
     format: 'binary',
-    url,
+    url: ruleSetUrl,
     update_interval: '1d',
   })
-  return tag
+  return ruleSetTag
 })
 
-const { urlRuleSetTag } = method('urlRuleSetTag')(function* (url: string) {
-  const file = url.split('/').pop() ?? 'ruleset.srs'
-  const stem = file
+const { urlRuleSetTag } = method('urlRuleSetTag')(function* (
+  remoteRuleSetUrl: string,
+) {
+  const ruleSetUrlFileName = remoteRuleSetUrl.split('/').pop() ?? 'ruleset.srs'
+  const ruleSetFileNameStem = ruleSetUrlFileName
     .replace(/\.(srs|json)$/i, '')
     .replace(/[^a-zA-Z0-9_-]+/g, '-')
-  const suffix = (yield* sha256Hex(url)).slice(0, 8)
-  return `${stem}-${suffix}`
+  const ruleSetUrlHashSuffix = (yield* sha256Hex(remoteRuleSetUrl)).slice(0, 8)
+  return `${ruleSetFileNameStem}-${ruleSetUrlHashSuffix}`
 })
 
 const { remoteDnsServers } = method('remoteDnsServers')(function* (
   config: UserConfig,
 ) {
-  const servers: Array<DnsServer> = []
-  for (const [index, raw] of config.dnsRemoteUrls.entries()) {
-    if (raw.startsWith('tls://'))
-      servers.push({
+  const remoteDnsServersList: Array<DnsServer> = []
+  for (const [index, dnsRemoteUrl] of config.dnsRemoteUrls.entries()) {
+    if (dnsRemoteUrl.startsWith('tls://'))
+      remoteDnsServersList.push({
         type: 'tls',
         tag: `dns-remote-${index}`,
-        server: raw.slice('tls://'.length).replace(/:\d+$/, ''),
+        server: dnsRemoteUrl.slice('tls://'.length).replace(/:\d+$/, ''),
         detour: 'proxy',
         domain_resolver: 'dns-local',
       })
     else {
-      const url = yield* Effect.try({
-        try: () => new URL(raw),
+      const parsedDnsRemoteUrl = yield* Effect.try({
+        try: () => new URL(dnsRemoteUrl),
         catch: SingBoxError.fromUnknownCause,
       })
-      servers.push({
+      remoteDnsServersList.push({
         type: 'https',
         tag: `dns-remote-${index}`,
-        server: url.hostname,
-        server_port: url.port !== '' ? Number(url.port) : 443,
-        path: url.pathname,
+        server: parsedDnsRemoteUrl.hostname,
+        server_port:
+          parsedDnsRemoteUrl.port !== ''
+            ? Number(parsedDnsRemoteUrl.port)
+            : 443,
+        path: parsedDnsRemoteUrl.pathname,
         detour: 'proxy',
         domain_resolver: 'dns-local',
       })
     }
   }
-  return servers
+  return remoteDnsServersList
 })
 
 export class SingBoxError extends TaggedMessageError<SingBoxError>()(
@@ -380,15 +418,15 @@ export const RenderedConfig = Schema.Struct({
 
 export interface RenderedConfig extends Identity<typeof RenderedConfig.Type> {}
 
-const dedupe = (values: ReadonlyArray<string>): Array<string> => [
-  ...new Set(values),
+const dedupe = (cidrOrIpValues: ReadonlyArray<string>): Array<string> => [
+  ...new Set(cidrOrIpValues),
 ]
 
 // Upstream sing-box parses these fields as netip.Prefix: a bare IP is an
 // error there (Throne configs carry bare IPs in ip lists), so add the host mask.
-const toPrefix = (value: string): string =>
-  value.includes('/')
-    ? value
-    : value.includes(':')
-      ? `${value}/128`
-      : `${value}/32`
+const toPrefix = (ipOrCidrValue: string): string =>
+  ipOrCidrValue.includes('/')
+    ? ipOrCidrValue
+    : ipOrCidrValue.includes(':')
+      ? `${ipOrCidrValue}/128`
+      : `${ipOrCidrValue}/32`

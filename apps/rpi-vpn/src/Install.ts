@@ -23,13 +23,13 @@ export const { installSingBox } = method('installSingBox')(function* () {
   const {
     sagernetKeyFilePath,
     aptKeyringsDirPath,
-    sagernetSourcesTmpPrefix,
-    sagernetSourcesTmpSuffix,
+    sagernetSourcesTempFilePrefix,
+    sagernetSourcesTempFileSuffix,
     sagernetSourcesFilePath,
-    singBoxBinaryName,
+    singBoxBinaryFileName,
     stockSingBoxUnitName,
   } = yield* Paths
-  const sagernetSources = `Types: deb
+  const sagernetAptSourcesFileContent = `Types: deb
 URIs: https://deb.sagernet.org/
 Suites: *
 Components: *
@@ -43,47 +43,50 @@ Signed-By: ${sagernetKeyFilePath}
   yield* runInheritChecked`sudo curl --fail --silent --show-error --location https://sing-box.app/gpg.key --output ${sagernetKeyFilePath}`
   yield* runInheritChecked`sudo chmod a+r ${sagernetKeyFilePath}`
   yield* stageAndSudoCp(
-    sagernetSources,
+    sagernetAptSourcesFileContent,
     sagernetSourcesFilePath,
-    sagernetSourcesTmpPrefix,
-    sagernetSourcesTmpSuffix,
+    sagernetSourcesTempFilePrefix,
+    sagernetSourcesTempFileSuffix,
   )
   yield* runInheritChecked`sudo apt-get update`
-  yield* runInheritChecked`sudo apt-get install --yes ${singBoxBinaryName} nftables`
+  yield* runInheritChecked`sudo apt-get install --yes ${singBoxBinaryFileName} nftables`
   // The stock unit reads /etc/sing-box/config.json; ours is manager-owned.
   yield* runCaptureOrEcho`sudo systemctl disable --now ${stockSingBoxUnitName}`
-  const found = yield* findInPath(singBoxBinaryName)
-  if (Option.isNone(found))
+  const singBoxBinPathOption = yield* findInPath(singBoxBinaryFileName)
+  if (Option.isNone(singBoxBinPathOption))
     return yield* InstallError.fromMessage`sing-box still not in PATH after install`
-  const version = yield* runCaptureOrEcho`${found.value} version`
-  yield* Effect.logInfo(`sing-box installed: ${version.stdout.split('\n')[0]}`)
+  const singBoxVersionCommandResult =
+    yield* runCaptureOrEcho`${singBoxBinPathOption.value} version`
+  yield* Effect.logInfo(
+    `sing-box installed: ${singBoxVersionCommandResult.stdout.split('\n')[0]}`,
+  )
 }, Effect.scoped)
 
 export const { installSystemd } = method('installSystemd')(function* () {
   const paths = yield* Paths
   const {
-    singBoxBinaryName,
+    singBoxBinaryFileName,
     systemConfigDirPath,
     stateDirPath,
     configFilePath,
     rootConfigFilePath,
     exampleConfigFilePath,
-    configTmpPrefix,
-    configTmpSuffix,
+    configTempFilePrefix,
+    configTempFileSuffix,
     singBoxUserName,
-    managerUnitTmpPrefix,
-    serviceTmpSuffix,
-    killSwitchUnitTmpPrefix,
+    managerUnitTempFilePrefix,
+    serviceTempFileSuffix,
+    killSwitchUnitTempFilePrefix,
     managerUnitFilePath,
     killSwitchUnitFilePath,
-    killSwitchUnitName,
+    killSwitchUnitFileName,
     subscriptionUrlFilePath,
-    managerUnitName,
+    managerUnitFileName,
     mainTsPath,
   } = paths
   const fs = yield* FileSystem.FileSystem
-  const singBox = yield* findInPath(singBoxBinaryName)
-  if (Option.isNone(singBox))
+  const singBoxBinPathOption = yield* findInPath(singBoxBinaryFileName)
+  if (Option.isNone(singBoxBinPathOption))
     return yield* InstallError.fromMessage`sing-box not in PATH yet — run \`rpi-vpn install sing-box\` first`
   yield* Effect.logInfo('installing systemd units (sudo, interactive)')
   yield* runInheritChecked`sudo mkdir --parents ${systemConfigDirPath} ${stateDirPath}`
@@ -95,25 +98,26 @@ export const { installSystemd } = method('installSystemd')(function* () {
       yield* stageAndSudoCp(
         exampleConfigFileContent,
         configFilePath,
-        configTmpPrefix,
-        configTmpSuffix,
+        configTempFilePrefix,
+        configTempFileSuffix,
       )
       yield* Effect.logInfo(
         `installed default config to ${configFilePath} — review it before first start`,
       )
     } else yield* Effect.logInfo(`keeping existing config ${configFilePath}`)
   }
-  const uid = yield* runCaptureOrEcho`id --user ${singBoxUserName}`
-  if (uid.code === 0)
+  const singBoxUserIdCommandResult =
+    yield* runCaptureOrEcho`id --user ${singBoxUserName}`
+  if (singBoxUserIdCommandResult.code === 0)
     yield* runInheritChecked`sudo chown ${singBoxUserName}:${singBoxUserName} ${stateDirPath}`
   yield* stageAndSudoCp(
     renderUnit(paths, {
       description:
         'rpi-vpn manager (subscription updates + sing-box supervision)',
       relations: [
-        `After=${paths.networkOnlineTargetName} ${paths.killSwitchUnitName}`,
+        `After=${paths.networkOnlineTargetName} ${paths.killSwitchUnitFileName}`,
         `Wants=${paths.networkOnlineTargetName}`,
-        `Requires=${paths.killSwitchUnitName}`,
+        `Requires=${paths.killSwitchUnitFileName}`,
       ],
       type: 'simple',
       afterType: [],
@@ -121,8 +125,8 @@ export const { installSystemd } = method('installSystemd')(function* () {
       afterExec: ['Restart=on-failure', 'RestartSec=5s', 'KillMode=process'],
     }),
     managerUnitFilePath,
-    managerUnitTmpPrefix,
-    serviceTmpSuffix,
+    managerUnitTempFilePrefix,
+    serviceTempFileSuffix,
   )
   yield* stageAndSudoCp(
     renderUnit(paths, {
@@ -137,14 +141,14 @@ export const { installSystemd } = method('installSystemd')(function* () {
       afterExec: [],
     }),
     killSwitchUnitFilePath,
-    killSwitchUnitTmpPrefix,
-    serviceTmpSuffix,
+    killSwitchUnitTempFilePrefix,
+    serviceTempFileSuffix,
   )
   yield* runInheritChecked`sudo systemctl daemon-reload`
-  yield* runInheritChecked`sudo systemctl enable ${killSwitchUnitName}`
+  yield* runInheritChecked`sudo systemctl enable ${killSwitchUnitFileName}`
   if (yield* fs.exists(subscriptionUrlFilePath))
     yield* Effect.logInfo(
-      `units installed and kill-switch enabled. Start the manager with: sudo systemctl enable --now ${managerUnitName}`,
+      `units installed and kill-switch enabled. Start the manager with: sudo systemctl enable --now ${managerUnitFileName}`,
     )
   else
     yield* Effect.logInfo(
@@ -152,7 +156,7 @@ export const { installSystemd } = method('installSystemd')(function* () {
         `  printf '%s' 'YOUR_SUBSCRIPTION_URL' | sudo tee ${subscriptionUrlFilePath} >/dev/null\n` +
         `  sudo chmod 600 ${subscriptionUrlFilePath}\n` +
         `then: sudo ${process.execPath} run ${mainTsPath} update\n` +
-        `then: sudo systemctl enable --now ${managerUnitName}`,
+        `then: sudo systemctl enable --now ${managerUnitFileName}`,
     )
 }, Effect.scoped)
 
@@ -163,15 +167,18 @@ export class InstallError extends TaggedMessageError<InstallError>()(
 // Stage content in a scoped temp file, then install it with sudo cp: the
 // temp must outlive the copy, hence the inner scope.
 const { stageAndSudoCp } = method('stageAndSudoCp')(function* (
-  content: string,
-  destPath: string,
-  prefix: string,
-  suffix: string,
+  stagedFileContent: string,
+  destinationFilePath: string,
+  tempFilePrefix: string,
+  tempFileSuffix: string,
 ) {
   const fs = yield* FileSystem.FileSystem
-  const tmp = yield* fs.makeTempFileScoped({ prefix, suffix })
-  yield* fs.writeFileString(tmp, content)
-  yield* runInheritChecked`sudo cp ${tmp} ${destPath}`
+  const stagedTempFilePath = yield* fs.makeTempFileScoped({
+    prefix: tempFilePrefix,
+    suffix: tempFileSuffix,
+  })
+  yield* fs.writeFileString(stagedTempFilePath, stagedFileContent)
+  yield* runInheritChecked`sudo cp ${stagedTempFilePath} ${destinationFilePath}`
 }, Effect.scoped)
 
 // Both units share this skeleton; they differ in ordering relations, type,

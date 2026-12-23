@@ -25,7 +25,7 @@ const method = fn`Process`
 // commands capture output; install helpers inherit stdio so sudo/apt
 // prompts stay interactive. E.g.
 //   runCapture`systemctl is-active ${singBoxUnitName}`
-//   runCaptureOrEcho`${singBoxPath} check --config ${configPath}`
+//   runCaptureOrEcho`${singBoxBinFilePath} check --config ${configPath}`
 
 export const runCapture = (
   templates: TemplateStringsArray,
@@ -63,16 +63,19 @@ export const runInheritChecked = (
 
 // PATH lookup (the manager always finds sing-box this way; how it got into
 // PATH — SagerNet APT — is the install helper's business, not the daemon's).
-export const { findInPath } = method('findInPath')(function* (name: string) {
+export const { findInPath } = method('findInPath')(function* (
+  binaryFileName: string,
+) {
   const { inPath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const pathEnv = yield* Config.option(Config.String(PATH_ENV_NAME))
-  const dirs = Option.getOrElse(pathEnv, () => '')
+  const pathEnvOption = yield* Config.option(Config.String(PATH_ENV_NAME))
+  const pathEnvDirPaths = Option.getOrElse(pathEnvOption, () => '')
     .split(':')
-    .filter(dir => dir !== '')
-  for (const dir of dirs) {
-    const candidate = inPath(dir, name)
-    if (yield* fs.exists(candidate)) return Option.some(candidate)
+    .filter(pathEnvDirPath => pathEnvDirPath !== '')
+  for (const pathEnvDirPath of pathEnvDirPaths) {
+    const candidateFilePath = inPath(pathEnvDirPath, binaryFileName)
+    if (yield* fs.exists(candidateFilePath))
+      return Option.some(candidateFilePath)
   }
   return Option.none<string>()
 })
@@ -97,17 +100,21 @@ const { runCaptureCommand } = method('runCaptureCommand')(function* (
   PlatformError,
   ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > {
-  const handle = yield* command
-  const stdoutFiber = yield* Stream.runCollect(handle.stdout).pipe(
-    Effect.forkChild,
-  )
-  const stderrFiber = yield* Stream.runCollect(handle.stderr).pipe(
-    Effect.forkChild,
-  )
-  const code = yield* handle.exitCode
-  const stdout = decodeChunks([...(yield* Fiber.join(stdoutFiber))])
-  const stderr = decodeChunks([...(yield* Fiber.join(stderrFiber))])
-  return { code: Number(code), stdout, stderr } satisfies CaptureResult
+  const childProcessHandle = yield* command
+  const stdoutChunksFiber = yield* Stream.runCollect(
+    childProcessHandle.stdout,
+  ).pipe(Effect.forkChild)
+  const stderrChunksFiber = yield* Stream.runCollect(
+    childProcessHandle.stderr,
+  ).pipe(Effect.forkChild)
+  const childProcessExitCode = yield* childProcessHandle.exitCode
+  const stdoutString = decodeChunks([...(yield* Fiber.join(stdoutChunksFiber))])
+  const stderrString = decodeChunks([...(yield* Fiber.join(stderrChunksFiber))])
+  return {
+    code: Number(childProcessExitCode),
+    stdout: stdoutString,
+    stderr: stderrString,
+  } satisfies CaptureResult
 }, Effect.scoped)
 
 const inheritOptions = {
@@ -119,14 +126,14 @@ const inheritOptions = {
 const { runInheritCommand } = method('runInheritCommand')(function* (
   command: ChildProcess.StandardCommand,
 ) {
-  const handle = yield* command
-  return Number(yield* handle.exitCode)
+  const childProcessHandle = yield* command
+  return Number(yield* childProcessHandle.exitCode)
 }, Effect.scoped)
 
 const { runInheritCheckedCommand } = method('runInheritCheckedCommand')(
   function* (command: ChildProcess.StandardCommand) {
-    const code = yield* runInheritCommand(command)
-    if (code !== 0)
-      return yield* ProcessError.fromMessage`${[command.command, ...command.args].join(' ')} exited with ${code}`
+    const commandExitCode = yield* runInheritCommand(command)
+    if (commandExitCode !== 0)
+      return yield* ProcessError.fromMessage`${[command.command, ...command.args].join(' ')} exited with ${commandExitCode}`
   },
 )

@@ -27,21 +27,28 @@ const method = fn`Update`
 
 export const { updateSubscription } = method('updateSubscription')(function* (
   config: UserConfig,
-  allowDirect: boolean,
+  allowDirectFetch: boolean,
 ) {
   const { subscriptionTxtFilePath } = yield* Paths
-  const raw = yield* fetchSubscription(config, allowDirect)
+  const fetchedSubscriptionDocumentText = yield* fetchSubscription(
+    config,
+    allowDirectFetch,
+  )
   yield* writeSecretFile(
     subscriptionTxtFilePath,
-    raw.endsWith('\n') ? raw : `${raw}\n`,
+    fetchedSubscriptionDocumentText.endsWith('\n')
+      ? fetchedSubscriptionDocumentText
+      : `${fetchedSubscriptionDocumentText}\n`,
   )
-  return yield* renderFromRaw(config, raw)
+  return yield* renderFromRawSubscriptionDocumentText(
+    config,
+    fetchedSubscriptionDocumentText,
+  )
 })
 
-export const { renderFromRaw } = method('renderFromRaw')(function* (
-  config: UserConfig,
-  raw: string,
-) {
+export const { renderFromRawSubscriptionDocumentText } = method(
+  'renderFromRawSubscriptionDocumentText',
+)(function* (config: UserConfig, rawSubscriptionDocumentText: string) {
   const {
     cacheDbFilePath,
     desiredHashFilePath,
@@ -50,41 +57,50 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
   } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const outbounds: ReadonlyArray<SubscriptionOutbound> = yield* Effect.mapError(
-    decodeSubscriptionDocument(raw),
+    decodeSubscriptionDocument(rawSubscriptionDocumentText),
     SubscriptionError.passthroughCause`subscription is neither a valid link list nor base64 of one`,
   )
-  const rendered = yield* renderSingBoxConfig(
+  const renderedSingBoxConfig = yield* renderSingBoxConfig(
     config,
     outbounds,
     cacheDbFilePath,
   )
-  const encodedConfig = yield* Effect.mapError(
-    encodeSingBoxConfigToJsonString(rendered.config),
+  const encodedSingBoxConfigJsonString = yield* Effect.mapError(
+    encodeSingBoxConfigToJsonString(renderedSingBoxConfig.config),
     UpdateError.passthroughCause`could not encode the rendered sing-box config to JSON`,
   )
-  const text = `${encodedConfig}\n`
-  const hash = yield* sha256Hex(text)
-  const changed = (yield* readTrimmedFileOr(desiredHashFilePath)) !== hash
-  if (changed) {
-    yield* writeSecretFile(singBoxConfigFilePath, text)
-    yield* fs.writeFileString(desiredHashFilePath, `${hash}\n`)
+  const renderedSingBoxConfigFileContent = `${encodedSingBoxConfigJsonString}\n`
+  const desiredSingBoxConfigHash = yield* sha256Hex(
+    renderedSingBoxConfigFileContent,
+  )
+  const desiredSingBoxConfigChanged =
+    (yield* readTrimmedFileOr(desiredHashFilePath)) !== desiredSingBoxConfigHash
+  if (desiredSingBoxConfigChanged) {
+    yield* writeSecretFile(
+      singBoxConfigFilePath,
+      renderedSingBoxConfigFileContent,
+    )
+    yield* fs.writeFileString(
+      desiredHashFilePath,
+      `${desiredSingBoxConfigHash}\n`,
+    )
   }
-  const now = yield* DateTime.now
+  const currentTimestamp = yield* DateTime.now
   const encodedLastUpdate = yield* Effect.mapError(
     encodeLastUpdateToJsonString({
-      at: DateTime.formatIso(now),
-      hash,
+      at: DateTime.formatIso(currentTimestamp),
+      hash: desiredSingBoxConfigHash,
       selected: config.selectedProfile,
-      profiles: rendered.profileNames,
+      profiles: renderedSingBoxConfig.profileNames,
     }),
     UpdateError.passthroughCause`could not encode the last-update record to JSON`,
   )
   yield* fs.writeFileString(lastUpdateFilePath, `${encodedLastUpdate}\n`)
   return {
-    changed,
-    hash,
-    profiles: rendered.profileNames,
-    selected: config.selectedProfile,
+    desiredSingBoxConfigChanged,
+    singBoxConfigHash: desiredSingBoxConfigHash,
+    profileNames: renderedSingBoxConfig.profileNames,
+    selectedProfileName: config.selectedProfile,
   } satisfies UpdateResult
 })
 
@@ -94,7 +110,7 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
 // bootstrap path.
 export const { fetchSubscription } = method('fetchSubscription')(function* (
   config: UserConfig,
-  allowDirect: boolean,
+  allowDirectFetch: boolean,
 ) {
   const { subscriptionUrlFilePath, killSwitchActiveFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
@@ -104,24 +120,26 @@ export const { fetchSubscription } = method('fetchSubscription')(function* (
   )).trim()
   if (subscriptionUrlFileContent === '')
     return yield* UpdateError.fromMessage`subscription URL file ${subscriptionUrlFilePath} is empty`
-  const viaProxy = yield* fs.exists(killSwitchActiveFilePath)
-  const firstFetch = fetchOnce(
+  const killSwitchActiveMarkerPresent = yield* fs.exists(
+    killSwitchActiveFilePath,
+  )
+  const initialSubscriptionFetch = fetchSubscriptionOnce(
     subscriptionUrlFileContent,
-    viaProxy,
+    killSwitchActiveMarkerPresent,
     config.mixedPort,
     config.subscriptionUserAgent,
   )
-  return yield* viaProxy || !allowDirect
+  return yield* killSwitchActiveMarkerPresent || !allowDirectFetch
     ? Effect.mapError(
-        firstFetch,
+        initialSubscriptionFetch,
         UpdateError.passthroughCause`subscription fetch failed (through local proxy)`,
       )
-    : Effect.catch(firstFetch, cause =>
+    : Effect.catch(initialSubscriptionFetch, cause =>
         Effect.andThen(
           Effect.logWarning(
             `proxy fetch failed (${cause.message}), retrying direct`,
           ),
-          fetchOnce(
+          fetchSubscriptionOnce(
             subscriptionUrlFileContent,
             false,
             config.mixedPort,
@@ -131,7 +149,7 @@ export const { fetchSubscription } = method('fetchSubscription')(function* (
       )
 })
 
-export const readCachedRaw = Effect.gen(function* () {
+export const readCachedSubscriptionTxtFileContent = Effect.gen(function* () {
   const { subscriptionTxtFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const subscriptionTxtFileContent = yield* Effect.mapError(
@@ -147,21 +165,23 @@ export const desiredOutbounds = Effect.gen(function* () {
   const singBoxConfigFileContent = yield* fs.readFileString(
     singBoxConfigFilePath,
   )
-  const parsed = yield* decodeDesiredOutboundsFileFromJsonString(
+  const decodedSingBoxConfig = yield* decodeDesiredOutboundsFileFromJsonString(
     singBoxConfigFileContent,
   )
-  const servers = (parsed.outbounds ?? []).flatMap(outbound =>
-    outbound.server !== undefined ? [outbound.server] : [],
+  const proxyServerAddresses = (decodedSingBoxConfig.outbounds ?? []).flatMap(
+    outbound => (outbound.server !== undefined ? [outbound.server] : []),
   )
   // Minimal outbound views, enough for kill-switch endpoint extraction.
-  return servers.map(server => ({ server }))
+  return proxyServerAddresses.map(proxyServerAddress => ({
+    server: proxyServerAddress,
+  }))
 }).pipe(Effect.orElseSucceed((): Array<{ readonly server: string }> => []))
 
 export interface UpdateResult {
-  readonly changed: boolean
-  readonly hash: string
-  readonly profiles: ReadonlyArray<string>
-  readonly selected: string
+  readonly desiredSingBoxConfigChanged: boolean
+  readonly singBoxConfigHash: string
+  readonly profileNames: ReadonlyArray<string>
+  readonly selectedProfileName: string
 }
 
 export class UpdateError extends TaggedMessageError<UpdateError>()(
@@ -170,41 +190,46 @@ export class UpdateError extends TaggedMessageError<UpdateError>()(
 
 const { writeSecretFile } = method('writeSecretFile')(function* (
   secretFilePath: string,
-  content: string,
+  secretFileContent: string,
 ) {
   const { singBoxUserName } = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  yield* fs.makeDirectory(path.dirname(secretFilePath), { recursive: true })
+  const pathService = yield* Path.Path
+  yield* fs.makeDirectory(pathService.dirname(secretFilePath), {
+    recursive: true,
+  })
   // Rendered config and cached subscription contain credentials. `mode`
   // applies on creation only, so the file is never briefly world-readable.
-  yield* fs.writeFileString(secretFilePath, content, { mode: 0o640 })
+  yield* fs.writeFileString(secretFilePath, secretFileContent, { mode: 0o640 })
   // The sing-box child runs as the `sing-box` user; hand it the config.
   yield* runCaptureOrEcho`chown ${singBoxUserName}:${singBoxUserName} ${secretFilePath}`
 })
 
 // TODO: check whether we need proxies at all? won't it succeed regardless of
 // kill-switch presence since it uses tun mode??
-const { fetchOnce } = method('fetchOnce')(function* (
-  url: string,
-  useProxy: boolean,
-  mixedPort: number,
-  userAgent: string,
+const { fetchSubscriptionOnce } = method('fetchSubscriptionOnce')(function* (
+  subscriptionUrl: string,
+  fetchViaLocalProxy: boolean,
+  localMixedInboundPort: number,
+  subscriptionUserAgent: string,
 ) {
-  const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+  const httpClient = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
   // Bun's per-request `proxy` option (through the local mixed inbound
   // while the kill-switch is up) rides along as a per-request
   // FetchHttpClient.RequestInit: FetchHttpClient reads it from the
   // fiber context and spreads it into the fetch init of this request.
-  const init: RequestInit & { readonly proxy?: string } = useProxy
-    ? { proxy: `http://127.0.0.1:${mixedPort}` }
-    : {}
-  const response = yield* pipe(
-    client.get(url, { headers: { 'User-Agent': userAgent } }),
-    Effect.provideService(FetchHttpClient.RequestInit, init),
+  const fetchRequestInit: RequestInit & { readonly proxy?: string } =
+    fetchViaLocalProxy
+      ? { proxy: `http://127.0.0.1:${localMixedInboundPort}` }
+      : {}
+  const subscriptionFetchResponse = yield* pipe(
+    httpClient.get(subscriptionUrl, {
+      headers: { 'User-Agent': subscriptionUserAgent },
+    }),
+    Effect.provideService(FetchHttpClient.RequestInit, fetchRequestInit),
     Effect.mapError(toUpdateError),
   )
-  return yield* Effect.mapError(response.text, toUpdateError)
+  return yield* Effect.mapError(subscriptionFetchResponse.text, toUpdateError)
 })
 
 // HttpClientError messages embed the full subscription URL, whose path

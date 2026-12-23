@@ -16,17 +16,18 @@ import type { SshUrlParts } from './1LinkBaseToUrlParts.ts'
 const sshOutboundFromUrlParts = SchemaGetter.transform<
   SshOutboundType,
   typeof SshUrlParts.Type
->(parts => {
-  const hostKeyRaw = parts.query.host_key
-  const hostKey =
-    hostKeyRaw !== undefined && hostKeyRaw !== ''
-      ? maybeBase64Decode(hostKeyRaw).trim()
+>(urlParts => {
+  const hostKeyQueryValue = urlParts.query.host_key
+  const decodedHostKey =
+    hostKeyQueryValue !== undefined && hostKeyQueryValue !== ''
+      ? maybeBase64Decode(hostKeyQueryValue).trim()
       : ''
   return {
-    ...outboundBaseFromUrlParts('ssh', parts, 22),
-    user: parts.userFrom === 'query' ? parts.query.user : parts.username,
-    private_key: maybeBase64Decode(parts.query.private_key ?? ''),
-    host_key: hostKey !== '' ? [hostKey] : [],
+    ...outboundBaseFromUrlParts('ssh', urlParts, 22),
+    user:
+      urlParts.userFrom === 'query' ? urlParts.query.user : urlParts.username,
+    private_key: maybeBase64Decode(urlParts.query.private_key ?? ''),
+    host_key: decodedHostKey !== '' ? [decodedHostKey] : [],
   }
 })
 
@@ -34,7 +35,7 @@ const sshUrlPartsFromOutbound = SchemaGetter.transform<
   typeof SshUrlParts.Type,
   SshOutboundType
 >(outbound => {
-  const hostKey = outbound.host_key[0]
+  const outboundFirstHostKey = outbound.host_key[0]
   return {
     userFrom: 'query' as const,
     ...urlPartsBaseFromOutbound(outbound),
@@ -44,7 +45,9 @@ const sshUrlPartsFromOutbound = SchemaGetter.transform<
       ...(outbound.private_key !== ''
         ? { private_key: encodeBase64(outbound.private_key) }
         : {}),
-      ...(hostKey !== undefined ? { host_key: encodeBase64(hostKey) } : {}),
+      ...(outboundFirstHostKey !== undefined
+        ? { host_key: encodeBase64(outboundFirstHostKey) }
+        : {}),
     },
   }
 })
@@ -73,11 +76,16 @@ export const SshOutbound = Schema.Struct({
 
 export interface SshOutboundType extends Identity<typeof SshOutbound.Type> {}
 
-const encodeBase64 = (value: string): string =>
-  Buffer.from(value, 'utf8').toString('base64')
+const encodeBase64 = (textToBase64Encode: string): string =>
+  Buffer.from(textToBase64Encode, 'utf8').toString('base64')
 
-const maybeBase64Decode = (value: string): string => {
-  if (!/^[A-Za-z0-9+/=\s]+$/.test(value)) return value
-  const decoded = Buffer.from(value, 'base64').toString('utf8')
-  return decoded.includes('BEGIN') || decoded.includes('ssh-') ? decoded : value
+const maybeBase64Decode = (base64OrPlainTextValue: string): string => {
+  if (!/^[A-Za-z0-9+/=\s]+$/.test(base64OrPlainTextValue))
+    return base64OrPlainTextValue
+  const decodedText = Buffer.from(base64OrPlainTextValue, 'base64').toString(
+    'utf8',
+  )
+  return decodedText.includes('BEGIN') || decodedText.includes('ssh-')
+    ? decodedText
+    : base64OrPlainTextValue
 }

@@ -14,9 +14,9 @@ const method = fn`Config`
 export const loadConfig = Effect.gen(function* () {
   const { configFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const configFileContent = yield* fs.readFileString(configFilePath)
+  const userConfigFileContent = yield* fs.readFileString(configFilePath)
   return yield* Effect.mapError(
-    decodeUserConfigFromJsonString(configFileContent),
+    decodeUserConfigFromJsonString(userConfigFileContent),
     ConfigError.passthroughCause`config ${configFilePath} is not valid JSON or does not match the schema`,
   )
 })
@@ -27,18 +27,21 @@ export const { saveConfig } = method('saveConfig')(function* (
   const { configFilePath, configDirPath, configFileName } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   yield* fs.makeDirectory(configDirPath, { recursive: true })
-  const encoded = yield* Effect.mapError(
+  const encodedUserConfigJsonString = yield* Effect.mapError(
     encodeUserConfigToJsonString(config),
     ConfigError.passthroughCause`could not encode the config to JSON`,
   )
   // Staging must stay in the destination directory: `rename` is only atomic
   // (and only works at all) on the same filesystem, unlike the OS tmpdir.
-  const tmp = yield* fs.makeTempFileScoped({
+  const stagedConfigTempFilePath = yield* fs.makeTempFileScoped({
     directory: configDirPath,
     prefix: `${configFileName}.`,
   })
-  yield* fs.writeFileString(tmp, `${encoded}\n`)
-  yield* fs.rename(tmp, configFilePath)
+  yield* fs.writeFileString(
+    stagedConfigTempFilePath,
+    `${encodedUserConfigJsonString}\n`,
+  )
+  yield* fs.rename(stagedConfigTempFilePath, configFilePath)
 }, Effect.scoped)
 
 export class ConfigError extends TaggedMessageError<ConfigError>()(

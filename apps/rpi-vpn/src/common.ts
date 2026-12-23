@@ -20,13 +20,13 @@ export const LinkUrl = Schema.Trim.pipe(
 // `urlPartsBaseFromUrl` itself instead of using this.
 export const makeUrlPartsTransformation = <Encoded extends UrlPartsEncodedBase>(
   scheme: string,
-  decode: (url: URL) => Encoded,
+  urlToUrlPartsEncoded: (url: URL) => Encoded,
 ) =>
   SchemaTransformation.makeTransformation({
-    decode: SchemaGetter.transform<Encoded, URL>(decode),
+    decode: SchemaGetter.transform<Encoded, URL>(urlToUrlPartsEncoded),
     encode: SchemaGetter.compose(
-      SchemaGetter.transform<string, Encoded>(parts =>
-        hrefFromUrlParts(scheme, parts),
+      SchemaGetter.transform<string, Encoded>(urlParts =>
+        hrefFromUrlParts(scheme, urlParts),
       ),
       SchemaTransformation.urlFromString.decode,
     ) as SchemaGetter.Getter<URL, Encoded, never>,
@@ -59,25 +59,26 @@ export const urlPartsBaseFromUrl = (url: URL): UrlPartsEncodedBase => ({
 
 export const hrefFromUrlParts = (
   scheme: string,
-  parts: UrlPartsEncodedBase,
+  urlParts: UrlPartsEncodedBase,
 ): string => {
-  const query = parts.query.toString()
-  const segments = [scheme, parts.username, '@', parts.hostname]
-  if (parts.port !== '') segments.push(`:${parts.port}`)
-  if (query !== '') segments.push(`?${query}`)
-  if (parts.fragment !== undefined) segments.push(`#${parts.fragment}`)
-  return segments.join('')
+  const queryString = urlParts.query.toString()
+  const hrefSegments = [scheme, urlParts.username, '@', urlParts.hostname]
+  if (urlParts.port !== '') hrefSegments.push(`:${urlParts.port}`)
+  if (queryString !== '') hrefSegments.push(`?${queryString}`)
+  if (urlParts.fragment !== undefined)
+    hrefSegments.push(`#${urlParts.fragment}`)
+  return hrefSegments.join('')
 }
 
 export const outboundBaseFromUrlParts = <Type extends string>(
   type: Type,
-  parts: UrlPartsBase,
+  urlParts: UrlPartsBase,
   defaultPort: number,
 ) => ({
   type,
-  tag: parts.fragment ?? parts.hostname,
-  server: parts.hostname,
-  server_port: parts.port !== '' ? Number(parts.port) : defaultPort,
+  tag: urlParts.fragment ?? urlParts.hostname,
+  server: urlParts.hostname,
+  server_port: urlParts.port !== '' ? Number(urlParts.port) : defaultPort,
 })
 
 export const urlPartsBaseFromOutbound = (outbound: {

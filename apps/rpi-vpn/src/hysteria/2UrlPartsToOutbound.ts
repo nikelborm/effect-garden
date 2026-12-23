@@ -17,27 +17,43 @@ import type { HyTwoUrlPartsType } from './1LinkBaseToUrlParts.ts'
 const HyTwoOutboundTypeFromHyTwoUrlPartsType = SchemaGetter.transform<
   HyTwoOutboundType,
   HyTwoUrlPartsType
->(parts => {
-  const q = parts.query
-  const pin = q.tls_certificate_public_key_sha256
-  const insecure = q.insecure
-  const alpn = q.alpn
-  const obfsType = q.obfs
-  const obfsPassword = q['obfs-password']
+>(urlParts => {
+  const query = urlParts.query
+  const tlsCertificatePublicKeySha256FromQuery =
+    query.tls_certificate_public_key_sha256
+  const insecureFromQuery = query.insecure
+  const alpnFromQuery = query.alpn
+  const obfsTypeFromQuery = query.obfs
+  const obfsPasswordFromQuery = query['obfs-password']
   return {
-    ...outboundBaseFromUrlParts('hysteria2', parts, 443),
-    password: parts.username,
+    ...outboundBaseFromUrlParts('hysteria2', urlParts, 443),
+    password: urlParts.username,
     tls: {
       enabled: true,
-      server_name: q.sni ?? q.vcn ?? parts.hostname,
-      alpn: alpn !== undefined && alpn !== '' ? [alpn] : ['h3'],
-      ...(pin !== undefined && pin !== ''
-        ? { certificate_public_key_sha256: [pin] }
+      server_name: query.sni ?? query.vcn ?? urlParts.hostname,
+      alpn:
+        alpnFromQuery !== undefined && alpnFromQuery !== ''
+          ? [alpnFromQuery]
+          : ['h3'],
+      ...(tlsCertificatePublicKeySha256FromQuery !== undefined &&
+      tlsCertificatePublicKeySha256FromQuery !== ''
+        ? {
+            certificate_public_key_sha256: [
+              tlsCertificatePublicKeySha256FromQuery,
+            ],
+          }
         : {}),
-      ...(insecure === '1' || insecure === 'true' ? { insecure: true } : {}),
+      ...(insecureFromQuery === '1' || insecureFromQuery === 'true'
+        ? { insecure: true }
+        : {}),
     },
-    ...(obfsType !== undefined && obfsType !== ''
-      ? { obfs: { type: obfsType, password: obfsPassword ?? '' } }
+    ...(obfsTypeFromQuery !== undefined && obfsTypeFromQuery !== ''
+      ? {
+          obfs: {
+            type: obfsTypeFromQuery,
+            password: obfsPasswordFromQuery ?? '',
+          },
+        }
       : {}),
   }
 })
@@ -46,9 +62,10 @@ const HyTwoUrlPartsTypeFromHyTwoOutboundType = SchemaGetter.transform<
   HyTwoUrlPartsType,
   HyTwoOutboundType
 >(outbound => {
-  const alpn = outbound.tls.alpn?.[0]
-  const pin = outbound.tls.certificate_public_key_sha256?.[0]
-  const obfs = outbound.obfs
+  const alpnFromOutboundTls = outbound.tls.alpn?.[0]
+  const tlsCertificatePublicKeySha256FromOutboundTls =
+    outbound.tls.certificate_public_key_sha256?.[0]
+  const obfsFromOutbound = outbound.obfs
   return {
     ...urlPartsBaseFromOutbound(outbound),
     username: outbound.password,
@@ -56,14 +73,21 @@ const HyTwoUrlPartsTypeFromHyTwoOutboundType = SchemaGetter.transform<
       ...(outbound.tls.server_name !== undefined
         ? { sni: outbound.tls.server_name }
         : {}),
-      ...(alpn !== undefined ? { alpn } : {}),
-      ...(pin !== undefined ? { tls_certificate_public_key_sha256: pin } : {}),
-      ...(outbound.tls.insecure === true ? { insecure: '1' } : {}),
-      ...(obfs !== undefined
+      ...(alpnFromOutboundTls !== undefined
+        ? { alpn: alpnFromOutboundTls }
+        : {}),
+      ...(tlsCertificatePublicKeySha256FromOutboundTls !== undefined
         ? {
-            obfs: obfs.type,
-            ...(obfs.password !== undefined
-              ? { 'obfs-password': obfs.password }
+            tls_certificate_public_key_sha256:
+              tlsCertificatePublicKeySha256FromOutboundTls,
+          }
+        : {}),
+      ...(outbound.tls.insecure === true ? { insecure: '1' } : {}),
+      ...(obfsFromOutbound !== undefined
+        ? {
+            obfs: obfsFromOutbound.type,
+            ...(obfsFromOutbound.password !== undefined
+              ? { 'obfs-password': obfsFromOutbound.password }
               : {}),
           }
         : {}),

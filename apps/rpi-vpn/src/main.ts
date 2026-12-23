@@ -24,8 +24,8 @@ import {
   checkSingBox,
   daemon,
   ensureSingBox,
-  isEnabled,
-  setEnabled,
+  setSingBoxDesiredEnabled,
+  singBoxIsDesiredEnabled,
   stopSingBox,
 } from './Daemon.ts'
 import { installSingBox, installSystemd } from './Install.ts'
@@ -42,21 +42,21 @@ import {
 } from './Subscription.ts'
 import {
   desiredOutbounds,
-  readCachedRaw,
-  renderFromRaw,
+  readCachedSubscriptionTxtFileContent,
+  renderFromRawSubscriptionDocumentText,
   updateSubscription,
 } from './Update.ts'
 
 const method = fn`main`
 
 const pathFlags = {
-  config: Flag.String('config').pipe(
+  configFilePath: Flag.String('config').pipe(
     Flag.withDescription(
       `User config file (default: $${RPI_VPN_CONFIG_ENV_NAME} or $${HOME_ENV_NAME}/.config/rpi-vpn/config.json, /etc/rpi-vpn/config.json as root)`,
     ),
     Flag.optional,
   ),
-  stateDir: Flag.String('state-dir').pipe(
+  stateDirPath: Flag.String('state-dir').pipe(
     Flag.withDescription(
       `State directory (default: $${RPI_VPN_STATE_DIR_ENV_NAME} or ~/.local/state/rpi-vpn, /var/lib/rpi-vpn as root)`,
     ),
@@ -65,12 +65,12 @@ const pathFlags = {
 }
 
 const pathsLayerOf = (flags: {
-  readonly config: Option.Option<string>
-  readonly stateDir: Option.Option<string>
+  readonly configFilePath: Option.Option<string>
+  readonly stateDirPath: Option.Option<string>
 }) =>
   Paths.layer({
-    configFilePath: Option.getOrUndefined(flags.config),
-    stateDirPath: Option.getOrUndefined(flags.stateDir),
+    configFilePath: Option.getOrUndefined(flags.configFilePath),
+    stateDirPath: Option.getOrUndefined(flags.stateDirPath),
   })
 
 // Every command below takes `pathFlags` (or `selectConfig`, which extends
@@ -81,8 +81,8 @@ const withPathsCommand =
   <
     Name extends string,
     Input extends {
-      readonly config: Option.Option<string>
-      readonly stateDir: Option.Option<string>
+      readonly configFilePath: Option.Option<string>
+      readonly stateDirPath: Option.Option<string>
     },
     ContextInput,
     E,
@@ -105,10 +105,10 @@ const daemonCommand = Command.make('daemon', {}, daemon).pipe(
 const { updateCommand: updateCommandFn } = method('updateCommand')(
   function* () {
     const config = yield* loadConfig
-    const result = yield* updateSubscription(config, true)
+    const subscriptionUpdateResult = yield* updateSubscription(config, true)
     yield* Effect.log(
-      `updated: ${result.profiles.length} profiles (${result.profiles.join(', ')}), selected=${result.selected}, ` +
-        `config ${result.changed ? 'changed (daemon will restart sing-box)' : 'unchanged'}`,
+      `updated: ${subscriptionUpdateResult.profileNames.length} profiles (${subscriptionUpdateResult.profileNames.join(', ')}), selected=${subscriptionUpdateResult.selectedProfileName}, ` +
+        `config ${subscriptionUpdateResult.desiredSingBoxConfigChanged ? 'changed (daemon will restart sing-box)' : 'unchanged'}`,
     )
   },
 )
@@ -122,9 +122,13 @@ const updateCommand = Command.make('update', pathFlags, updateCommandFn).pipe(
 const { renderCommand: renderCommandFn } = method('renderCommand')(
   function* () {
     const config = yield* loadConfig
-    const result = yield* renderFromRaw(config, yield* readCachedRaw)
+    const subscriptionRenderResult =
+      yield* renderFromRawSubscriptionDocumentText(
+        config,
+        yield* readCachedSubscriptionTxtFileContent,
+      )
     yield* Effect.log(
-      `rendered from cache: selected=${result.selected}, changed=${result.changed}`,
+      `rendered from cache: selected=${subscriptionRenderResult.selectedProfileName}, changed=${subscriptionRenderResult.desiredSingBoxConfigChanged}`,
     )
   },
 )
@@ -136,14 +140,17 @@ const renderCommand = Command.make('render', pathFlags, renderCommandFn).pipe(
 )
 
 const { checkCommand: checkCommandFn } = method('checkCommand')(function* () {
-  const { singBoxBinaryName, singBoxConfigFilePath } = yield* Paths
-  const singBox = yield* findInPath(singBoxBinaryName)
-  if (Option.isNone(singBox))
+  const { singBoxBinaryFileName, singBoxConfigFilePath } = yield* Paths
+  const singBoxBinPathOption = yield* findInPath(singBoxBinaryFileName)
+  if (Option.isNone(singBoxBinPathOption))
     return yield* CliError.fromMessage`sing-box not found in PATH — run \`rpi-vpn install sing-box\``
-  const result = yield* checkSingBox(singBox.value, singBoxConfigFilePath)
-  if (result.code !== 0)
-    return yield* CliError.fromMessage`sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`
-  yield* Effect.log(`sing-box check ok (${singBox.value})`)
+  const singBoxConfigCheckResult = yield* checkSingBox(
+    singBoxBinPathOption.value,
+    singBoxConfigFilePath,
+  )
+  if (singBoxConfigCheckResult.code !== 0)
+    return yield* CliError.fromMessage`sing-box check failed: ${singBoxConfigCheckResult.stderr.trim() || singBoxConfigCheckResult.stdout.trim()}`
+  yield* Effect.log(`sing-box check ok (${singBoxBinPathOption.value})`)
 })
 
 const checkCommand = Command.make('check', pathFlags, checkCommandFn).pipe(
@@ -157,7 +164,7 @@ const { statusCommand: statusCommandFn } = method('statusCommand')(
     const {
       configFilePath,
       stateDirPath,
-      singBoxBinaryName,
+      singBoxBinaryFileName,
       singBoxUnitName,
       tunInterfacePath,
       lastUpdateFilePath,
@@ -168,28 +175,32 @@ const { statusCommand: statusCommandFn } = method('statusCommand')(
       `config: ${configFilePath} ${config !== undefined ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : '(missing/invalid)'}`,
     )
     yield* Effect.log(`state: ${stateDirPath}`)
-    const singBox = yield* findInPath(singBoxBinaryName)
-    if (Option.isNone(singBox)) yield* Effect.log('sing-box: NOT FOUND in PATH')
+    const singBoxBinPathOption = yield* findInPath(singBoxBinaryFileName)
+    if (Option.isNone(singBoxBinPathOption))
+      yield* Effect.log('sing-box: NOT FOUND in PATH')
     else {
-      const version = yield* runCaptureOrEcho`${singBox.value} version`
+      const singBoxVersionCommandResult =
+        yield* runCaptureOrEcho`${singBoxBinPathOption.value} version`
       yield* Effect.log(
-        `sing-box: ${singBox.value} — ${version.stdout.split('\n')[0] ?? ''}`,
+        `sing-box: ${singBoxBinPathOption.value} — ${singBoxVersionCommandResult.stdout.split('\n')[0] ?? ''}`,
       )
     }
-    const unit = yield* runCaptureOrEcho`systemctl is-active ${singBoxUnitName}`
+    const singBoxUnitIsActiveCommandResult =
+      yield* runCaptureOrEcho`systemctl is-active ${singBoxUnitName}`
     yield* Effect.log(
-      `sing-box unit (${singBoxUnitName}): ${unit.stdout.trim() || 'unknown'}`,
+      `sing-box unit (${singBoxUnitName}): ${singBoxUnitIsActiveCommandResult.stdout.trim() || 'unknown'}`,
     )
     if (config !== undefined)
       yield* Effect.log(
-        `tun iface ${config.tunInterface}: ${yield* Effect.map(fs.exists(tunInterfacePath(config.tunInterface)), exists => (exists ? 'present' : 'absent'))}`,
+        `tun iface ${config.tunInterface}: ${yield* Effect.map(fs.exists(tunInterfacePath(config.tunInterface)), tunInterfaceExists => (tunInterfaceExists ? 'present' : 'absent'))}`,
       )
     yield* Effect.log(
-      `kill-switch: ${yield* Effect.map(killSwitchIsActive, active => (active ? 'active marker present' : 'not marked active'))}`,
+      `kill-switch: ${yield* Effect.map(killSwitchIsActive, killSwitchActiveMarkerExists => (killSwitchActiveMarkerExists ? 'active marker present' : 'not marked active'))}`,
     )
-    yield* Effect.log(`desired enabled: ${yield* isEnabled}`)
-    const lastUpdate = yield* readTrimmedFileOr(lastUpdateFilePath)
-    if (lastUpdate !== '') yield* Effect.log(`last update: ${lastUpdate}`)
+    yield* Effect.log(`desired enabled: ${yield* singBoxIsDesiredEnabled}`)
+    const lastUpdateFileContent = yield* readTrimmedFileOr(lastUpdateFilePath)
+    if (lastUpdateFileContent !== '')
+      yield* Effect.log(`last update: ${lastUpdateFileContent}`)
   },
 )
 
@@ -199,7 +210,7 @@ const statusCommand = Command.make('status', pathFlags, statusCommandFn).pipe(
 
 const selectConfig = {
   ...pathFlags,
-  profile: Argument.withDescription(
+  profileName: Argument.withDescription(
     Argument.String('profile'),
     'Profile name exactly as in the subscription',
   ),
@@ -209,17 +220,23 @@ const { selectCommand: selectCommandFn } = method('selectCommand')(function* (
   flags: Command.Command.Config.Infer<typeof selectConfig>,
 ) {
   const config = yield* loadConfig
-  const names = (yield* Effect.mapError(
-    decodeSubscriptionDocument(yield* readCachedRaw),
+  const cachedSubscriptionProfileNames = (yield* Effect.mapError(
+    decodeSubscriptionDocument(yield* readCachedSubscriptionTxtFileContent),
     SubscriptionError.passthroughCause`subscription is neither a valid link list nor base64 of one`,
   )).map(outbound => outbound.tag)
-  if (!names.includes(flags.profile))
-    return yield* CliError.fromMessage`profile "${flags.profile}" not in cached subscription (available: ${names.join(', ')})`
-  const updated = { ...config, selectedProfile: flags.profile }
-  yield* saveConfig(updated)
-  yield* renderFromRaw(updated, yield* readCachedRaw)
+  if (!cachedSubscriptionProfileNames.includes(flags.profileName))
+    return yield* CliError.fromMessage`profile "${flags.profileName}" not in cached subscription (available: ${cachedSubscriptionProfileNames.join(', ')})`
+  const updatedUserConfig = {
+    ...config,
+    selectedProfile: flags.profileName,
+  }
+  yield* saveConfig(updatedUserConfig)
+  yield* renderFromRawSubscriptionDocumentText(
+    updatedUserConfig,
+    yield* readCachedSubscriptionTxtFileContent,
+  )
   yield* Effect.log(
-    `selected profile: ${flags.profile} (daemon will restart sing-box with the new config)`,
+    `selected profile: ${flags.profileName} (daemon will restart sing-box with the new config)`,
   )
 })
 
@@ -231,7 +248,7 @@ const selectCommand = Command.make(
 
 const { upCommand: upCommandFn } = method('upCommand')(function* () {
   const config = yield* loadConfig
-  yield* setEnabled(true)
+  yield* setSingBoxDesiredEnabled(true)
   yield* ensureSingBox(config)
   yield* Effect.log('vpn desired state: up')
 })
@@ -244,7 +261,7 @@ const upCommand = Command.make('up', pathFlags, upCommandFn).pipe(
 
 const { downCommand: downCommandFn } = method('downCommand')(function* () {
   const { runningHashFilePath } = yield* Paths
-  yield* setEnabled(false)
+  yield* setSingBoxDesiredEnabled(false)
   yield* stopSingBox
   yield* removeKillSwitch
   const fs = yield* FileSystem.FileSystem
@@ -263,10 +280,10 @@ const downCommand = Command.make('down', pathFlags, downCommandFn).pipe(
 // `apply-boot` is the same application without the announcement: the boot
 // unit runs it oneshot, where a log line is just noise.
 const { killSwitchApply: killSwitchApplyFn } = method('killSwitchApply')(
-  function* (announce: boolean) {
+  function* (shouldLogAppliedMessage: boolean) {
     const config = yield* loadConfig
     yield* applyKillSwitch(config, yield* desiredOutbounds)
-    if (announce) yield* Effect.log('kill-switch applied')
+    if (shouldLogAppliedMessage) yield* Effect.log('kill-switch applied')
   },
 )
 
@@ -334,7 +351,7 @@ const installCommand = Command.make('install').pipe(
 
 export class CliError extends TaggedMessageError<CliError>()('CliError') {}
 
-const root = Command.make('rpi-vpn').pipe(
+const rootCommand = Command.make('rpi-vpn').pipe(
   Command.withDescription(
     'Raspberry Pi VPN manager: subscription updates, sing-box supervision, kill-switch',
   ),
@@ -354,7 +371,7 @@ const root = Command.make('rpi-vpn').pipe(
 
 /** @effect-diagnostics strictEffectProvide:off */
 const program = Effect.provide(
-  Command.runWith(root, { version: '0.1.0' })(process.argv.slice(2)),
+  Command.runWith(rootCommand, { version: '0.1.0' })(process.argv.slice(2)),
   Layer.mergeAll(BunServices.layer, BunCrypto.layerDigest, BunHttpClient.layer),
 )
 

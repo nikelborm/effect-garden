@@ -33,68 +33,68 @@ export class Paths extends Context.Service<Paths, PathsValue>()(
       this,
       Effect.gen(function* () {
         const path = yield* Path.Path
-        const isRoot = process.getuid?.() === 0
-        const home = yield* Config.withDefault(
+        const currentProcessRunsAsRoot = process.getuid?.() === 0
+        const homeDirPath = yield* Config.withDefault(
           Config.String(HOME_ENV_NAME),
           '/root',
         )
-        const configEnv = yield* Config.option(
+        const configFilePathEnvOption = yield* Config.option(
           Config.String(RPI_VPN_CONFIG_ENV_NAME),
         )
-        const stateDirEnv = yield* Config.option(
+        const stateDirPathEnvOption = yield* Config.option(
           Config.String(RPI_VPN_STATE_DIR_ENV_NAME),
         )
-        const rpiVpnName = 'rpi-vpn'
+        const rpiVpnDirName = 'rpi-vpn'
         const configFileName = 'config.json'
-        const mainTsName = 'main.ts'
+        const mainTsFileName = 'main.ts'
         const exampleConfigFileName = 'config.example.json'
-        const enabledName = 'enabled'
-        const singBoxConfigName = 'sing-box.json'
-        const singBoxPidName = 'sing-box.pid'
-        const runningHashName = 'running.hash'
-        const desiredHashName = 'desired.hash'
-        const cacheDbName = 'cache.db'
-        const lastUpdateName = 'last-update.json'
-        const subscriptionUrlName = 'subscription.url'
-        const subscriptionTxtName = 'subscription.txt'
-        const killSwitchActiveName = 'killswitch.active'
-        const killSwitchHashName = 'killswitch.hash'
-        const killSwitchNftName = 'killswitch.nft'
-        const sagernetKeyName = 'sagernet.asc'
-        const sagernetSourcesName = 'sagernet.sources'
-        const managerUnitName = 'rpi-vpn.service'
-        const killSwitchUnitName = 'rpi-vpn-killswitch.service'
+        const enabledFileName = 'enabled'
+        const singBoxConfigFileName = 'sing-box.json'
+        const singBoxPidFileName = 'sing-box.pid'
+        const runningHashFileName = 'running.hash'
+        const desiredHashFileName = 'desired.hash'
+        const cacheDbFileName = 'cache.db'
+        const lastUpdateFileName = 'last-update.json'
+        const subscriptionUrlFileName = 'subscription.url'
+        const subscriptionTxtFileName = 'subscription.txt'
+        const killSwitchActiveFileName = 'killswitch.active'
+        const killSwitchHashFileName = 'killswitch.hash'
+        const killSwitchNftFileName = 'killswitch.nft'
+        const sagernetKeyFileName = 'sagernet.asc'
+        const sagernetSourcesFileName = 'sagernet.sources'
+        const managerUnitFileName = 'rpi-vpn.service'
+        const killSwitchUnitFileName = 'rpi-vpn-killswitch.service'
         const singBoxUnitName = 'rpi-vpn-singbox.service'
         const stockSingBoxUnitName = 'sing-box.service'
         const networkOnlineTargetName = 'network-online.target'
         const networkPreTargetName = 'network-pre.target'
         const multiUserTargetName = 'multi-user.target'
-        const singBoxBinaryName = 'sing-box'
+        const singBoxBinaryFileName = 'sing-box'
         const singBoxUserName = 'sing-box'
-        const sagernetSourcesTmpPrefix = 'rpi-vpn-sagernet-'
-        const sagernetSourcesTmpSuffix = '.sources'
-        const configTmpPrefix = 'rpi-vpn-config-'
-        const configTmpSuffix = '.json'
-        const managerUnitTmpPrefix = 'rpi-vpn-manager-'
-        const killSwitchUnitTmpPrefix = 'rpi-vpn-killswitch-'
-        const serviceTmpSuffix = '.service'
-        const systemConfigDirPath = path.join('/etc', rpiVpnName)
+        const sagernetSourcesTempFilePrefix = 'rpi-vpn-sagernet-'
+        const sagernetSourcesTempFileSuffix = '.sources'
+        const configTempFilePrefix = 'rpi-vpn-config-'
+        const configTempFileSuffix = '.json'
+        const managerUnitTempFilePrefix = 'rpi-vpn-manager-'
+        const killSwitchUnitTempFilePrefix = 'rpi-vpn-killswitch-'
+        const serviceTempFileSuffix = '.service'
+        const systemConfigDirPath = path.join('/etc', rpiVpnDirName)
         const rootConfigFilePath = path.join(
           systemConfigDirPath,
           configFileName,
         )
         const configFilePath =
           overrides?.configFilePath ??
-          Option.getOrUndefined(configEnv) ??
-          (isRoot
+          Option.getOrUndefined(configFilePathEnvOption) ??
+          (currentProcessRunsAsRoot
             ? rootConfigFilePath
-            : path.join(home, '.config', rpiVpnName, configFileName))
+            : path.join(homeDirPath, '.config', rpiVpnDirName, configFileName))
         const stateDirPath =
           overrides?.stateDirPath ??
-          Option.getOrUndefined(stateDirEnv) ??
-          (isRoot
-            ? path.join('/var', 'lib', rpiVpnName)
-            : path.join(home, '.local', 'state', rpiVpnName))
+          Option.getOrUndefined(stateDirPathEnvOption) ??
+          (currentProcessRunsAsRoot
+            ? path.join('/var', 'lib', rpiVpnDirName)
+            : path.join(homeDirPath, '.local', 'state', rpiVpnDirName))
         const projectDirPath =
           overrides?.projectDirPath ?? path.join(import.meta.dir, '..')
         const aptKeyringsDirPath = path.join('/etc', 'apt', 'keyrings')
@@ -106,76 +106,92 @@ export class Paths extends Context.Service<Paths, PathsValue>()(
           configFileName,
           stateDirPath,
           projectDirPath,
-          mainTsPath: path.join(projectDirPath, 'src', mainTsName),
-          mainTsName,
+          mainTsPath: path.join(projectDirPath, 'src', mainTsFileName),
+          mainTsFileName,
           exampleConfigFilePath: path.join(
             projectDirPath,
             exampleConfigFileName,
           ),
           exampleConfigFileName,
-          enabledFilePath: path.join(stateDirPath, enabledName),
-          enabledName,
-          singBoxConfigFilePath: path.join(stateDirPath, singBoxConfigName),
-          singBoxConfigName,
-          singBoxPidFilePath: path.join(stateDirPath, singBoxPidName),
-          singBoxPidName,
-          runningHashFilePath: path.join(stateDirPath, runningHashName),
-          runningHashName,
-          desiredHashFilePath: path.join(stateDirPath, desiredHashName),
-          desiredHashName,
-          cacheDbFilePath: path.join(stateDirPath, cacheDbName),
-          cacheDbName,
-          lastUpdateFilePath: path.join(stateDirPath, lastUpdateName),
-          lastUpdateName,
-          subscriptionUrlFilePath: path.join(stateDirPath, subscriptionUrlName),
-          subscriptionUrlName,
-          subscriptionTxtFilePath: path.join(stateDirPath, subscriptionTxtName),
-          subscriptionTxtName,
+          enabledFilePath: path.join(stateDirPath, enabledFileName),
+          enabledFileName,
+          singBoxConfigFilePath: path.join(stateDirPath, singBoxConfigFileName),
+          singBoxConfigFileName,
+          singBoxPidFilePath: path.join(stateDirPath, singBoxPidFileName),
+          singBoxPidFileName,
+          runningHashFilePath: path.join(stateDirPath, runningHashFileName),
+          runningHashFileName,
+          desiredHashFilePath: path.join(stateDirPath, desiredHashFileName),
+          desiredHashFileName,
+          cacheDbFilePath: path.join(stateDirPath, cacheDbFileName),
+          cacheDbFileName,
+          lastUpdateFilePath: path.join(stateDirPath, lastUpdateFileName),
+          lastUpdateFileName,
+          subscriptionUrlFilePath: path.join(
+            stateDirPath,
+            subscriptionUrlFileName,
+          ),
+          subscriptionUrlFileName,
+          subscriptionTxtFilePath: path.join(
+            stateDirPath,
+            subscriptionTxtFileName,
+          ),
+          subscriptionTxtFileName,
           killSwitchActiveFilePath: path.join(
             stateDirPath,
-            killSwitchActiveName,
+            killSwitchActiveFileName,
           ),
-          killSwitchActiveName,
-          killSwitchHashFilePath: path.join(stateDirPath, killSwitchHashName),
-          killSwitchHashName,
-          killSwitchNftFilePath: path.join(stateDirPath, killSwitchNftName),
-          killSwitchNftName,
+          killSwitchActiveFileName,
+          killSwitchHashFilePath: path.join(
+            stateDirPath,
+            killSwitchHashFileName,
+          ),
+          killSwitchHashFileName,
+          killSwitchNftFilePath: path.join(stateDirPath, killSwitchNftFileName),
+          killSwitchNftFileName,
           systemConfigDirPath,
           rootConfigFilePath,
           aptKeyringsDirPath,
-          sagernetKeyFilePath: path.join(aptKeyringsDirPath, sagernetKeyName),
-          sagernetKeyName,
+          sagernetKeyFilePath: path.join(
+            aptKeyringsDirPath,
+            sagernetKeyFileName,
+          ),
+          sagernetKeyFileName,
           aptSourcesListDirPath,
           sagernetSourcesFilePath: path.join(
             aptSourcesListDirPath,
-            sagernetSourcesName,
+            sagernetSourcesFileName,
           ),
-          sagernetSourcesName,
+          sagernetSourcesFileName,
           systemdSystemDirPath,
-          managerUnitFilePath: path.join(systemdSystemDirPath, managerUnitName),
-          managerUnitName,
+          managerUnitFilePath: path.join(
+            systemdSystemDirPath,
+            managerUnitFileName,
+          ),
+          managerUnitFileName,
           killSwitchUnitFilePath: path.join(
             systemdSystemDirPath,
-            killSwitchUnitName,
+            killSwitchUnitFileName,
           ),
-          killSwitchUnitName,
+          killSwitchUnitFileName,
           singBoxUnitName,
           stockSingBoxUnitName,
           networkOnlineTargetName,
           networkPreTargetName,
           multiUserTargetName,
-          singBoxBinaryName,
+          singBoxBinaryFileName,
           singBoxUserName,
-          sagernetSourcesTmpPrefix,
-          sagernetSourcesTmpSuffix,
-          configTmpPrefix,
-          configTmpSuffix,
-          managerUnitTmpPrefix,
-          killSwitchUnitTmpPrefix,
-          serviceTmpSuffix,
-          tunInterfacePath: (name: string) =>
-            path.join('/sys', 'class', 'net', name),
-          inPath: (dir: string, name: string) => path.join(dir, name),
+          sagernetSourcesTempFilePrefix,
+          sagernetSourcesTempFileSuffix,
+          configTempFilePrefix,
+          configTempFileSuffix,
+          managerUnitTempFilePrefix,
+          killSwitchUnitTempFilePrefix,
+          serviceTempFileSuffix,
+          tunInterfacePath: (tunInterfaceName: string) =>
+            path.join('/sys', 'class', 'net', tunInterfaceName),
+          inPath: (parentDirPath: string, childName: string) =>
+            path.join(parentDirPath, childName),
         }
       }),
     )
@@ -188,62 +204,62 @@ export interface PathsValue {
   readonly stateDirPath: string
   readonly projectDirPath: string
   readonly mainTsPath: string
-  readonly mainTsName: string
+  readonly mainTsFileName: string
   readonly exampleConfigFilePath: string
   readonly exampleConfigFileName: string
   readonly enabledFilePath: string
-  readonly enabledName: string
+  readonly enabledFileName: string
   readonly singBoxConfigFilePath: string
-  readonly singBoxConfigName: string
+  readonly singBoxConfigFileName: string
   readonly singBoxPidFilePath: string
-  readonly singBoxPidName: string
+  readonly singBoxPidFileName: string
   readonly runningHashFilePath: string
-  readonly runningHashName: string
+  readonly runningHashFileName: string
   readonly desiredHashFilePath: string
-  readonly desiredHashName: string
+  readonly desiredHashFileName: string
   readonly cacheDbFilePath: string
-  readonly cacheDbName: string
+  readonly cacheDbFileName: string
   readonly lastUpdateFilePath: string
-  readonly lastUpdateName: string
+  readonly lastUpdateFileName: string
   readonly subscriptionUrlFilePath: string
-  readonly subscriptionUrlName: string
+  readonly subscriptionUrlFileName: string
   readonly subscriptionTxtFilePath: string
-  readonly subscriptionTxtName: string
+  readonly subscriptionTxtFileName: string
   readonly killSwitchActiveFilePath: string
-  readonly killSwitchActiveName: string
+  readonly killSwitchActiveFileName: string
   readonly killSwitchHashFilePath: string
-  readonly killSwitchHashName: string
+  readonly killSwitchHashFileName: string
   readonly killSwitchNftFilePath: string
-  readonly killSwitchNftName: string
+  readonly killSwitchNftFileName: string
   readonly systemConfigDirPath: string
   readonly rootConfigFilePath: string
   readonly aptKeyringsDirPath: string
   readonly sagernetKeyFilePath: string
-  readonly sagernetKeyName: string
+  readonly sagernetKeyFileName: string
   readonly aptSourcesListDirPath: string
   readonly sagernetSourcesFilePath: string
-  readonly sagernetSourcesName: string
+  readonly sagernetSourcesFileName: string
   readonly systemdSystemDirPath: string
   readonly managerUnitFilePath: string
-  readonly managerUnitName: string
+  readonly managerUnitFileName: string
   readonly killSwitchUnitFilePath: string
-  readonly killSwitchUnitName: string
+  readonly killSwitchUnitFileName: string
   readonly singBoxUnitName: string
   readonly stockSingBoxUnitName: string
   readonly networkOnlineTargetName: string
   readonly networkPreTargetName: string
   readonly multiUserTargetName: string
-  readonly singBoxBinaryName: string
+  readonly singBoxBinaryFileName: string
   readonly singBoxUserName: string
-  readonly sagernetSourcesTmpPrefix: string
-  readonly sagernetSourcesTmpSuffix: string
-  readonly configTmpPrefix: string
-  readonly configTmpSuffix: string
-  readonly managerUnitTmpPrefix: string
-  readonly killSwitchUnitTmpPrefix: string
-  readonly serviceTmpSuffix: string
-  readonly tunInterfacePath: (name: string) => string
-  readonly inPath: (dir: string, name: string) => string
+  readonly sagernetSourcesTempFilePrefix: string
+  readonly sagernetSourcesTempFileSuffix: string
+  readonly configTempFilePrefix: string
+  readonly configTempFileSuffix: string
+  readonly managerUnitTempFilePrefix: string
+  readonly killSwitchUnitTempFilePrefix: string
+  readonly serviceTempFileSuffix: string
+  readonly tunInterfacePath: (tunInterfaceName: string) => string
+  readonly inPath: (parentDirPath: string, childName: string) => string
 }
 
 export interface PathsOverrides {
@@ -255,12 +271,12 @@ export interface PathsOverrides {
 // Small state files (hashes, markers, records) are read tolerantly
 // everywhere: a missing file means the fallback, and surrounding
 // whitespace/newline never matters.
-export const readTrimmedFileOr = (filePath: string, fallback = '') =>
+export const readTrimmedFileOr = (filePath: string, fallbackFileContent = '') =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    const content = yield* Effect.orElseSucceed(
+    const untrimmedFileContent = yield* Effect.orElseSucceed(
       fs.readFileString(filePath),
-      () => fallback,
+      () => fallbackFileContent,
     )
-    return content.trim()
+    return untrimmedFileContent.trim()
   })
