@@ -33,10 +33,10 @@ const method = fn`Daemon`
 // the desired one. (A plain detached spawn would survive this process but
 // not the manager service's cgroup cleanup — that was the trap to avoid.)
 export const isEnabled = Effect.gen(function* () {
-  const paths = yield* Paths
+  const { enabledFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const enabledFileContent = yield* Effect.orElseSucceed(
-    fs.readFileString(paths.enabledFilePath),
+    fs.readFileString(enabledFilePath),
     () => '1',
   )
   return enabledFileContent.trim() !== '0'
@@ -45,16 +45,15 @@ export const isEnabled = Effect.gen(function* () {
 export const { setEnabled } = method('setEnabled')(function* (
   enabled: boolean,
 ) {
-  const paths = yield* Paths
+  const { stateDirPath, enabledFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  yield* fs.makeDirectory(paths.stateDirPath, { recursive: true })
-  yield* fs.writeFileString(paths.enabledFilePath, enabled ? '1\n' : '0\n')
+  yield* fs.makeDirectory(stateDirPath, { recursive: true })
+  yield* fs.writeFileString(enabledFilePath, enabled ? '1\n' : '0\n')
 })
 
 const singBoxIsActive = Effect.gen(function* () {
-  const paths = yield* Paths
-  const result =
-    yield* runCaptureOrEcho`systemctl is-active ${paths.singBoxUnitName}`
+  const { singBoxUnitName } = yield* Paths
+  const result = yield* runCaptureOrEcho`systemctl is-active ${singBoxUnitName}`
   return result.stdout.trim() === 'active'
 })
 
@@ -68,11 +67,10 @@ const { readHash } = method('readHash')(function* (hashFilePath: string) {
 })
 
 export const stopSingBox = Effect.gen(function* () {
-  const paths = yield* Paths
-  const stopped =
-    yield* runCaptureOrEcho`systemctl stop ${paths.singBoxUnitName}`
+  const { singBoxUnitName, singBoxPidFilePath } = yield* Paths
+  const stopped = yield* runCaptureOrEcho`systemctl stop ${singBoxUnitName}`
   if (stopped.code !== 0) {
-    const pid = yield* readHash(paths.singBoxPidFilePath)
+    const pid = yield* readHash(singBoxPidFilePath)
     if (pid !== '') yield* runCaptureOrEcho`kill ${pid}`
   }
   yield* Effect.logInfo('sing-box stopped')
@@ -82,15 +80,19 @@ const { startSingBox } = method('startSingBox')(function* (
   config: UserConfig,
   singBoxPath: string,
 ) {
-  const paths = yield* Paths
-  const singBoxConfig = paths.singBoxConfigFilePath
+  const {
+    singBoxConfigFilePath,
+    stateDirPath,
+    singBoxUnitName,
+    singBoxPidFilePath,
+  } = yield* Paths
   const caps =
     'CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE CAP_SYS_PTRACE CAP_DAC_READ_SEARCH'
   const uid = yield* singBoxUid(config)
   const properties: Array<string> = [
     'Restart=on-failure',
     'RestartSec=5s',
-    `WorkingDirectory=${paths.stateDirPath}`,
+    `WorkingDirectory=${stateDirPath}`,
     `AmbientCapabilities=${caps}`,
     `CapabilityBoundingSet=${caps}`,
   ]
@@ -101,13 +103,13 @@ const { startSingBox } = method('startSingBox')(function* (
   const command = [
     singBoxPath,
     '--directory',
-    paths.stateDirPath,
+    stateDirPath,
     '--config',
-    singBoxConfig,
+    singBoxConfigFilePath,
     'run',
   ]
   const started =
-    yield* runCaptureOrEcho`systemd-run --unit=${paths.singBoxUnitName} --collect --no-block ${propertyArgs} ${command}`
+    yield* runCaptureOrEcho`systemd-run --unit=${singBoxUnitName} --collect --no-block ${propertyArgs} ${command}`
   if (started.code === 0) return
   yield* Effect.logWarning(
     `systemd-run start failed (${started.stderr.trim()}); falling back to a detached spawn (development only)`,
@@ -117,36 +119,38 @@ const { startSingBox } = method('startSingBox')(function* (
       detached: true,
       stdout: 'inherit',
       stderr: 'inherit',
-      cwd: paths.stateDirPath,
-    })`${singBoxPath} run --config ${singBoxConfig}`
+      cwd: stateDirPath,
+    })`${singBoxPath} run --config ${singBoxConfigFilePath}`
     const fs = yield* FileSystem.FileSystem
-    yield* fs.writeFileString(paths.singBoxPidFilePath, `${handle.pid}\n`)
+    yield* fs.writeFileString(singBoxPidFilePath, `${handle.pid}\n`)
     yield* Effect.logInfo(`sing-box detached pid ${handle.pid}`)
   }).pipe(Effect.scoped)
 })
 
 export const { ensureSingBox } = method('ensureSingBox')(
   function* (config: UserConfig) {
-    const paths = yield* Paths
+    const {
+      singBoxBinaryName,
+      desiredHashFilePath,
+      singBoxConfigFilePath,
+      runningHashFilePath,
+    } = yield* Paths
     const fs = yield* FileSystem.FileSystem
-    const singBox = yield* findInPath(paths.singBoxBinaryName)
+    const singBox = yield* findInPath(singBoxBinaryName)
     if (singBox._tag === 'None') {
       yield* Effect.logWarning(
         'sing-box not found in PATH — run `rpi-vpn install sing-box`',
       )
       return
     }
-    const desiredHash = yield* readHash(paths.desiredHashFilePath)
+    const desiredHash = yield* readHash(desiredHashFilePath)
     const enabled = yield* isEnabled
-    if (
-      desiredHash === '' ||
-      !(yield* fs.exists(paths.singBoxConfigFilePath))
-    ) {
+    if (desiredHash === '' || !(yield* fs.exists(singBoxConfigFilePath))) {
       yield* Effect.logWarning('no rendered config yet — run `rpi-vpn update`')
       return
     }
     const checked =
-      yield* runCapture`${singBox.value} check --config ${paths.singBoxConfigFilePath}`
+      yield* runCapture`${singBox.value} check --config ${singBoxConfigFilePath}`
     if (checked.code !== 0) {
       yield* Effect.logWarning(
         `sing-box check failed, keeping previous state: ${checked.stderr.trim()}`,
@@ -161,11 +165,11 @@ export const { ensureSingBox } = method('ensureSingBox')(
     }
     if (config.killSwitchEnabled)
       yield* applyKillSwitch(config, yield* desiredOutbounds)
-    const runningHash = yield* readHash(paths.runningHashFilePath)
+    const runningHash = yield* readHash(runningHashFilePath)
     if ((yield* singBoxIsActive) && runningHash === desiredHash) return
     if (yield* singBoxIsActive) yield* stopSingBox
     yield* startSingBox(config, singBox.value)
-    yield* fs.writeFileString(paths.runningHashFilePath, `${desiredHash}\n`)
+    yield* fs.writeFileString(runningHashFilePath, `${desiredHash}\n`)
     yield* Effect.logInfo(
       `sing-box started (config hash ${desiredHash.slice(0, 12)})`,
     )
@@ -196,9 +200,9 @@ const { tickUpdate } = method('tickUpdate')(
 
 export const { daemon } = method('daemon')(function* () {
   const config = yield* loadConfig
-  const paths = yield* Paths
+  const { stateDirPath, configFilePath } = yield* Paths
   yield* Effect.logInfo(
-    `rpi-vpn manager starting (state=${paths.stateDirPath}, config=${paths.configFilePath})`,
+    `rpi-vpn manager starting (state=${stateDirPath}, config=${configFilePath})`,
   )
   // Re-render from cache first so a leftover tunnel/config comes up fast,
   // then try a fresh fetch (through the tunnel if one is already running).

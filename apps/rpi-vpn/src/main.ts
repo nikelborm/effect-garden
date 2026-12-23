@@ -112,12 +112,12 @@ const renderCommand = Command.make('render', pathFlags, renderCommandFn).pipe(
 )
 
 const { checkCommand: checkCommandFn } = method('checkCommand')(function* () {
-  const paths = yield* Paths
-  const singBox = yield* findInPath(paths.singBoxBinaryName)
+  const { singBoxBinaryName, singBoxConfigFilePath } = yield* Paths
+  const singBox = yield* findInPath(singBoxBinaryName)
   if (Option.isNone(singBox))
     return yield* CliError.fromMessage`sing-box not found in PATH — run \`rpi-vpn install sing-box\``
   const result =
-    yield* runCaptureOrEcho`${singBox.value} check --config ${paths.singBoxConfigFilePath}`
+    yield* runCaptureOrEcho`${singBox.value} check --config ${singBoxConfigFilePath}`
   if (result.code !== 0)
     return yield* CliError.fromMessage`sing-box check failed: ${result.stderr.trim() || result.stdout.trim()}`
   yield* Console.log(`sing-box check ok (${singBox.value})`)
@@ -132,15 +132,23 @@ const checkCommand = Command.make('check', pathFlags, checkCommandFn).pipe(
 
 const { statusCommand: statusCommandFn } = method('statusCommand')(
   function* () {
-    const paths = yield* Paths
+    const {
+      configFilePath,
+      stateDirPath,
+      singBoxBinaryName,
+      singBoxUnitName,
+      tunInterfacePath,
+      enabledFilePath,
+      lastUpdateFilePath,
+    } = yield* Paths
     const fs = yield* FileSystem.FileSystem
     const print = (line: string) => Console.log(line)
     const config = yield* Effect.orElseSucceed(loadConfig, () => undefined)
     yield* print(
-      `config: ${paths.configFilePath} ${config !== undefined ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : '(missing/invalid)'}`,
+      `config: ${configFilePath} ${config !== undefined ? `(selected=${config.selectedProfile}, cron=${config.updateCron})` : '(missing/invalid)'}`,
     )
-    yield* print(`state: ${paths.stateDirPath}`)
-    const singBox = yield* findInPath(paths.singBoxBinaryName)
+    yield* print(`state: ${stateDirPath}`)
+    const singBox = yield* findInPath(singBoxBinaryName)
     if (Option.isNone(singBox)) yield* print('sing-box: NOT FOUND in PATH')
     else {
       const version = yield* runCaptureOrEcho`${singBox.value} version`
@@ -148,25 +156,24 @@ const { statusCommand: statusCommandFn } = method('statusCommand')(
         `sing-box: ${singBox.value} — ${version.stdout.split('\n')[0] ?? ''}`,
       )
     }
-    const unit =
-      yield* runCaptureOrEcho`systemctl is-active ${paths.singBoxUnitName}`
+    const unit = yield* runCaptureOrEcho`systemctl is-active ${singBoxUnitName}`
     yield* print(
-      `sing-box unit (${paths.singBoxUnitName}): ${unit.stdout.trim() || 'unknown'}`,
+      `sing-box unit (${singBoxUnitName}): ${unit.stdout.trim() || 'unknown'}`,
     )
     if (config !== undefined)
       yield* print(
-        `tun iface ${config.tunInterface}: ${yield* Effect.map(fs.exists(paths.tunInterfacePath(config.tunInterface)), exists => (exists ? 'present' : 'absent'))}`,
+        `tun iface ${config.tunInterface}: ${yield* Effect.map(fs.exists(tunInterfacePath(config.tunInterface)), exists => (exists ? 'present' : 'absent'))}`,
       )
     yield* print(
       `kill-switch: ${yield* Effect.map(killSwitchIsActive, active => (active ? 'active marker present' : 'not marked active'))}`,
     )
     const enabledFileContent = yield* Effect.orElseSucceed(
-      fs.readFileString(paths.enabledFilePath),
+      fs.readFileString(enabledFilePath),
       () => '1',
     )
     yield* print(`desired enabled: ${enabledFileContent.trim() !== '0'}`)
     const lastUpdateFileContent = yield* Effect.orElseSucceed(
-      fs.readFileString(paths.lastUpdateFilePath),
+      fs.readFileString(lastUpdateFilePath),
       () => '',
     )
     if (lastUpdateFileContent.trim() !== '')
@@ -231,12 +238,12 @@ const upCommand = Command.make('up', pathFlags, upCommandFn).pipe(
 )
 
 const { downCommand: downCommandFn } = method('downCommand')(function* () {
-  const paths = yield* Paths
+  const { runningHashFilePath } = yield* Paths
   yield* setEnabled(false)
   yield* stopSingBox
   yield* removeKillSwitch
   const fs = yield* FileSystem.FileSystem
-  yield* Effect.ignore(fs.remove(paths.runningHashFilePath))
+  yield* Effect.ignore(fs.remove(runningHashFilePath))
   yield* Console.log(
     'vpn desired state: down (sing-box stopped, kill-switch removed)',
   )

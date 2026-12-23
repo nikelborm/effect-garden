@@ -24,7 +24,7 @@ const method = fn`Process`
 // a single argument (an array interpolation splays out as several). Short
 // commands capture output; install helpers inherit stdio so sudo/apt
 // prompts stay interactive. E.g.
-//   runCapture`systemctl is-active ${paths.singBoxUnitName}`
+//   runCapture`systemctl is-active ${singBoxUnitName}`
 //   runCaptureOrEcho`${singBoxPath} check --config ${configPath}`
 
 export class ProcessError extends TaggedMessageError<ProcessError>()(
@@ -118,14 +118,14 @@ export const runInheritChecked = (
 // PATH lookup (the manager always finds sing-box this way; how it got into
 // PATH — SagerNet APT — is the install helper's business, not the daemon's).
 export const { findInPath } = method('findInPath')(function* (name: string) {
-  const paths = yield* Paths
+  const { inPath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const pathEnv = yield* Config.option(Config.String(PATH_ENV_NAME))
   const dirs = Option.getOrElse(pathEnv, () => '')
     .split(':')
     .filter(dir => dir !== '')
   for (const dir of dirs) {
-    const candidate = paths.inPath(dir, name)
+    const candidate = inPath(dir, name)
     if (yield* fs.exists(candidate)) return Option.some(candidate)
   }
   return Option.none<string>()

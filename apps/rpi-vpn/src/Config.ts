@@ -76,23 +76,21 @@ const encodeUserConfigToJsonString = Schema.encodeEffect(
 )
 
 export const loadConfig = Effect.gen(function* () {
-  const paths = yield* Paths
+  const { configFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const configFileContent = yield* fs.readFileString(paths.configFilePath)
+  const configFileContent = yield* fs.readFileString(configFilePath)
   return yield* Effect.mapError(
     decodeUserConfigFromJsonString(configFileContent),
-    ConfigError.passthroughCause`config ${paths.configFilePath} is not valid JSON or does not match the schema`,
+    ConfigError.passthroughCause`config ${configFilePath} is not valid JSON or does not match the schema`,
   )
 })
 
 export const { saveConfig } = method('saveConfig')(function* (
   config: UserConfig,
 ) {
-  const paths = yield* Paths
+  const { configFilePath, configDirPath, configFileName } = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const configFilePath = paths.configFilePath
-  const dir = paths.configDirPath
-  yield* fs.makeDirectory(dir, { recursive: true })
+  yield* fs.makeDirectory(configDirPath, { recursive: true })
   const encoded = yield* Effect.mapError(
     encodeUserConfigToJsonString(config),
     ConfigError.passthroughCause`could not encode the config to JSON`,
@@ -100,8 +98,8 @@ export const { saveConfig } = method('saveConfig')(function* (
   // Staging must stay in the destination directory: `rename` is only atomic
   // (and only works at all) on the same filesystem, unlike the OS tmpdir.
   const tmp = yield* fs.makeTempFileScoped({
-    directory: dir,
-    prefix: `${paths.configFileName}.`,
+    directory: configDirPath,
+    prefix: `${configFileName}.`,
   })
   yield* fs.writeFileString(tmp, `${encoded}\n`)
   yield* fs.rename(tmp, configFilePath)

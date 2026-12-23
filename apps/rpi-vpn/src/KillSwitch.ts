@@ -104,48 +104,51 @@ export const { applyKillSwitch } = method('applyKillSwitch')(function* (
   config: UserConfig,
   outbounds: ReadonlyArray<{ readonly server: string }>,
 ) {
-  const paths = yield* Paths
+  const {
+    killSwitchHashFilePath,
+    stateDirPath,
+    killSwitchNftFilePath,
+    killSwitchActiveFilePath,
+  } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const uid = yield* singBoxUid(config)
   const script = renderKillSwitch(config, outbounds, uid)
   const hash = yield* sha256Hex(script)
-  const activeHashFilePath = paths.killSwitchHashFilePath
   const killSwitchHashFileContent = yield* Effect.orElseSucceed(
-    fs.readFileString(activeHashFilePath),
+    fs.readFileString(killSwitchHashFilePath),
     () => '',
   )
   if (killSwitchHashFileContent.trim() === hash) return
 
-  yield* fs.makeDirectory(paths.stateDirPath, { recursive: true })
-  yield* fs.writeFileString(paths.killSwitchNftFilePath, script)
+  yield* fs.makeDirectory(stateDirPath, { recursive: true })
+  yield* fs.writeFileString(killSwitchNftFilePath, script)
   // Replace the whole table atomically-ish: delete (may not exist), then load.
   yield* runCaptureOrEcho`nft delete table inet rpi_vpn`
-  const check =
-    yield* runCapture`nft --check --file ${paths.killSwitchNftFilePath}`
+  const check = yield* runCapture`nft --check --file ${killSwitchNftFilePath}`
   if (check.code !== 0)
     return yield* KillSwitchError.fromMessage`nft check failed: ${check.stderr.trim()}`
-  const applied = yield* runCapture`nft --file ${paths.killSwitchNftFilePath}`
+  const applied = yield* runCapture`nft --file ${killSwitchNftFilePath}`
   if (applied.code !== 0)
     return yield* KillSwitchError.fromMessage`nft apply failed: ${applied.stderr.trim()}`
-  yield* fs.writeFileString(activeHashFilePath, `${hash}\n`)
-  yield* fs.writeFileString(paths.killSwitchActiveFilePath, '1\n')
+  yield* fs.writeFileString(killSwitchHashFilePath, `${hash}\n`)
+  yield* fs.writeFileString(killSwitchActiveFilePath, '1\n')
   yield* Effect.logInfo(`kill-switch applied (hash ${hash.slice(0, 12)})`)
 })
 
 export const removeKillSwitch = Effect.gen(function* () {
-  const paths = yield* Paths
+  const { killSwitchActiveFilePath, killSwitchHashFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const result = yield* runCapture`nft delete table inet rpi_vpn`
   if (result.code !== 0)
     yield* Effect.logWarning(
       `nft delete table exited ${result.code}: ${result.stderr.trim()}`,
     )
-  yield* Effect.ignore(fs.remove(paths.killSwitchActiveFilePath))
-  yield* Effect.ignore(fs.remove(paths.killSwitchHashFilePath))
+  yield* Effect.ignore(fs.remove(killSwitchActiveFilePath))
+  yield* Effect.ignore(fs.remove(killSwitchHashFilePath))
 })
 
 export const killSwitchIsActive = Effect.gen(function* () {
-  const paths = yield* Paths
+  const { killSwitchActiveFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  return yield* fs.exists(paths.killSwitchActiveFilePath)
+  return yield* fs.exists(killSwitchActiveFilePath)
 })

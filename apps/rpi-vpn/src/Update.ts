@@ -70,7 +70,7 @@ const { writeSecretFile } = method('writeSecretFile')(function* (
   secretFilePath: string,
   content: string,
 ) {
-  const paths = yield* Paths
+  const { singBoxUserName } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   yield* fs.makeDirectory(path.dirname(secretFilePath), { recursive: true })
@@ -78,7 +78,7 @@ const { writeSecretFile } = method('writeSecretFile')(function* (
   // applies on creation only, so the file is never briefly world-readable.
   yield* fs.writeFileString(secretFilePath, content, { mode: 0o640 })
   // The sing-box child runs as the `sing-box` user; hand it the config.
-  yield* runCaptureOrEcho`chown ${paths.singBoxUserName}:${paths.singBoxUserName} ${secretFilePath}`
+  yield* runCaptureOrEcho`chown ${singBoxUserName}:${singBoxUserName} ${secretFilePath}`
 })
 
 // HttpClientError messages embed the full subscription URL, whose path
@@ -128,16 +128,15 @@ export const { fetchSubscription } = method('fetchSubscription')(function* (
   config: UserConfig,
   allowDirect: boolean,
 ) {
-  const paths = yield* Paths
+  const { subscriptionUrlFilePath, killSwitchActiveFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
-  const urlFile = paths.subscriptionUrlFilePath
   const subscriptionUrlFileContent = (yield* Effect.mapError(
-    fs.readFileString(urlFile),
-    UpdateError.passthroughCause`no subscription URL at ${urlFile} (create it with: printf '%s' 'URL' | sudo tee ${urlFile} >/dev/null && sudo chmod 600 ${urlFile})`,
+    fs.readFileString(subscriptionUrlFilePath),
+    UpdateError.passthroughCause`no subscription URL at ${subscriptionUrlFilePath} (create it with: printf '%s' 'URL' | sudo tee ${subscriptionUrlFilePath} >/dev/null && sudo chmod 600 ${subscriptionUrlFilePath})`,
   )).trim()
   if (subscriptionUrlFileContent === '')
-    return yield* UpdateError.fromMessage`subscription URL file ${urlFile} is empty`
-  const viaProxy = yield* fs.exists(paths.killSwitchActiveFilePath)
+    return yield* UpdateError.fromMessage`subscription URL file ${subscriptionUrlFilePath} is empty`
+  const viaProxy = yield* fs.exists(killSwitchActiveFilePath)
   const firstFetch = fetchOnce(
     subscriptionUrlFileContent,
     viaProxy,
@@ -168,7 +167,12 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
   config: UserConfig,
   raw: string,
 ) {
-  const paths = yield* Paths
+  const {
+    cacheDbFilePath,
+    desiredHashFilePath,
+    singBoxConfigFilePath,
+    lastUpdateFilePath,
+  } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const outbounds: ReadonlyArray<SubscriptionOutbound> = yield* Effect.mapError(
     decodeSubscriptionDocument(raw),
@@ -177,7 +181,7 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
   const rendered = yield* renderSingBoxConfig(
     config,
     outbounds,
-    paths.cacheDbFilePath,
+    cacheDbFilePath,
   )
   const encodedConfig = yield* Effect.mapError(
     encodeSingBoxConfigToJsonString(rendered.config),
@@ -185,15 +189,14 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
   )
   const text = `${encodedConfig}\n`
   const hash = yield* sha256Hex(text)
-  const hashFile = paths.desiredHashFilePath
   const desiredHashFileContent = yield* Effect.orElseSucceed(
-    fs.readFileString(hashFile),
+    fs.readFileString(desiredHashFilePath),
     () => '',
   )
   const changed = desiredHashFileContent.trim() !== hash
   if (changed) {
-    yield* writeSecretFile(paths.singBoxConfigFilePath, text)
-    yield* fs.writeFileString(hashFile, `${hash}\n`)
+    yield* writeSecretFile(singBoxConfigFilePath, text)
+    yield* fs.writeFileString(desiredHashFilePath, `${hash}\n`)
   }
   const now = yield* DateTime.now
   const encodedLastUpdate = yield* Effect.mapError(
@@ -205,7 +208,7 @@ export const { renderFromRaw } = method('renderFromRaw')(function* (
     }),
     UpdateError.passthroughCause`could not encode the last-update record to JSON`,
   )
-  yield* fs.writeFileString(paths.lastUpdateFilePath, `${encodedLastUpdate}\n`)
+  yield* fs.writeFileString(lastUpdateFilePath, `${encodedLastUpdate}\n`)
   return {
     changed,
     hash,
@@ -218,30 +221,30 @@ export const { updateSubscription } = method('updateSubscription')(function* (
   config: UserConfig,
   allowDirect: boolean,
 ) {
-  const paths = yield* Paths
+  const { subscriptionTxtFilePath } = yield* Paths
   const raw = yield* fetchSubscription(config, allowDirect)
   yield* writeSecretFile(
-    paths.subscriptionTxtFilePath,
+    subscriptionTxtFilePath,
     raw.endsWith('\n') ? raw : `${raw}\n`,
   )
   return yield* renderFromRaw(config, raw)
 })
 
 export const readCachedRaw = Effect.gen(function* () {
-  const paths = yield* Paths
+  const { subscriptionTxtFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const subscriptionTxtFileContent = yield* Effect.mapError(
-    fs.readFileString(paths.subscriptionTxtFilePath),
-    UpdateError.passthroughCause`no cached subscription at ${paths.subscriptionTxtFilePath} — run \`update\` first`,
+    fs.readFileString(subscriptionTxtFilePath),
+    UpdateError.passthroughCause`no cached subscription at ${subscriptionTxtFilePath} — run \`update\` first`,
   )
   return subscriptionTxtFileContent
 })
 
 export const desiredOutbounds = Effect.gen(function* () {
-  const paths = yield* Paths
+  const { singBoxConfigFilePath } = yield* Paths
   const fs = yield* FileSystem.FileSystem
   const singBoxConfigFileContent = yield* fs.readFileString(
-    paths.singBoxConfigFilePath,
+    singBoxConfigFilePath,
   )
   const parsed = yield* decodeDesiredOutboundsFileFromJsonString(
     singBoxConfigFileContent,
