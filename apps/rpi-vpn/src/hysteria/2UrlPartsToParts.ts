@@ -29,7 +29,7 @@ export const HyTwoParts = Schema.Struct({
 export interface HyTwoPartsType extends Identity<typeof HyTwoParts.Type> {}
 
 // UrlParts <-> Parts getters: pure renaming, tag fallback, obfs nesting.
-const hyTwoPartsFromHyTwoUrlParts = SchemaGetter.transform<
+const HyTwoPartsFromHyTwoUrlParts = SchemaGetter.transform<
   HyTwoPartsType,
   HyTwoUrlPartsType
 >(parts => {
@@ -59,7 +59,7 @@ const hyTwoPartsFromHyTwoUrlParts = SchemaGetter.transform<
   }
 })
 
-const hyTwoUrlPartsFromHyTwoParts = SchemaGetter.transform<
+const HyTwoUrlPartsFromHyTwoParts = SchemaGetter.transform<
   HyTwoUrlPartsType,
   HyTwoPartsType
 >(parts => {
@@ -91,9 +91,9 @@ const hyTwoUrlPartsFromHyTwoParts = SchemaGetter.transform<
   }
 })
 
-export const hyTwoPartsTransformation = SchemaTransformation.makeTransformation(
+export const HyTwoPartsTransformation = SchemaTransformation.makeTransformation(
   {
-    decode: hyTwoPartsFromHyTwoUrlParts,
-    encode: hyTwoUrlPartsFromHyTwoParts,
+    decode: HyTwoPartsFromHyTwoUrlParts,
+    encode: HyTwoUrlPartsFromHyTwoParts,
   },
 )

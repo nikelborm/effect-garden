@@ -6,7 +6,7 @@ import {
   HyTwoUrlPartsEncodedFromUrlTransformation,
   LinkUrl,
 } from './1LinkBaseToUrlParts.ts'
-import { HyTwoParts, hyTwoPartsTransformation } from './2UrlPartsToParts.ts'
+import { HyTwoParts, HyTwoPartsTransformation } from './2UrlPartsToParts.ts'
 import {
   HyTwoOutbound,
   hyTwoOutboundFromHyTwoPartsTransformation,
@@ -18,7 +18,7 @@ import {
 export const HyTwoLink = LinkUrl.pipe(
   Schema.check(HyTwoUrlFilter),
   Schema.decodeTo(HyTwoUrlParts, HyTwoUrlPartsEncodedFromUrlTransformation),
-  Schema.decodeTo(HyTwoParts, hyTwoPartsTransformation),
+  Schema.decodeTo(HyTwoParts, HyTwoPartsTransformation),
   Schema.decodeTo(HyTwoOutbound, hyTwoOutboundFromHyTwoPartsTransformation),
   Schema.revealCodec,
 )
