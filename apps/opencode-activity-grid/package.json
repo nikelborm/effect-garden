@@ -1,0 +1,73 @@
+{
+  "name": "opencode-activity-grid",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Live hourly heatmap of my OpenCode messages over the last 14 days in Europe/Moscow time",
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@effect/tsgo": "catalog:",
+    "@evadev/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "babel-plugin-react-compiler": "catalog:",
+    "oxlint": "catalog:",
+    "ts-namespace-import": "catalog:",
+    "ts-patch": "catalog:",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "@effect/atom-react": "catalog:",
+    "effect": "catalog:"
+  },
+  "dependencies": {
+    "@base-ui/react": "catalog:",
+    "@yak/react": "catalog:",
+    "@yak/swc": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "homepage": "https://github.com/nikelborm/effect-garden/tree/main/apps/opencode-activity-grid#readme",
+  "bugs": {
+    "url": "https://github.com/nikelborm/effect-garden/issues",
+    "email": "evadev@duck.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/nikelborm/effect-garden.git",
+    "directory": "apps/opencode-activity-grid"
+  },
+  "scripts": {
+    "b": "bun typecheck",
+    "build": "next build",
+    "dev": "next dev",
+    "format": "biome format --write",
+    "l": "bun lint",
+    "lint": "oxlint --fix --quiet && biome check --write --unsafe",
+    "prepare": "effect-tsgo patch --typescript --no-oxlint",
+    "start": "next start",
+    "typecheck": "tsc"
+  },
+  "author": {
+    "name": "nikelborm",
+    "email": "evadev@duck.com",
+    "url": "https://github.com/nikelborm"
+  },
+  "contributors": [
+    {
+      "name": "nikelborm",
+      "email": "evadev@duck.com",
+      "url": "https://github.com/nikelborm"
+    }
+  ],
+  "maintainers": [
+    {
+      "name": "nikelborm",
+      "email": "evadev@duck.com",
+      "url": "https://github.com/nikelborm"
+    }
+  ],
+  "license": "UNLICENSED",
+  "private": true
+}

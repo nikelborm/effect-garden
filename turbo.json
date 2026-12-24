@@ -1,6 +1,10 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
-  "globalPassThroughEnv": ["RPI_VPN_CONFIG", "RPI_VPN_STATE_DIR"],
+  "globalPassThroughEnv": [
+    "RPI_VPN_CONFIG",
+    "RPI_VPN_STATE_DIR",
+    "OPENCODE_DB_PATH"
+  ],
   "tasks": {
     "build": {
       "outputLogs": "new-only",

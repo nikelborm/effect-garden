@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/schema.json",
+  "extends": "@evadev/tsconfig",
+  "compilerOptions": {
+    "noEmit": true,
+    "noUncheckedSideEffectImports": false,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["./*"]
+    },
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": true,
+        "diagnosticSeverity": {
+          "unstableApiUsage": "off"
+        },
+        "namespaceImportPackages": [
+          "effect",
+          "@effect/atom-react",
+          "@effect/platform-browser"
+        ]
+      }
+    ]
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    ".github",
+    ".stryker-tmp",
+    ".turbo",
+    ".vscode",
+    "build",
+    "dist-types",
+    "dist",
+    "gh-page",
+    "node_modules",
+    "out",
+    "reports",
+    "tmp",
+    "vite.config.ts"
+  ]
+}

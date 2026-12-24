@@ -38,12 +38,12 @@
   "scripts": {
     "b": "bun run build",
     "build": "tsc",
-    "dev": "tsc --watch --preserveWatchOutput false",
     "coverage": "vitest run --coverage",
+    "dev": "tsc --watch --preserveWatchOutput false",
     "prepack": "rm -rf dist dist-types && ./node_modules/.bin/tsc",
     "test": "bun --bun run vitest",
-    "test-once": "vitest --run",
     "test:stryker": "bun --bun run stryker run stryker.conf.js",
+    "test-once": "vitest --run",
     "test-types": "tstyche"
   },
   "author": {

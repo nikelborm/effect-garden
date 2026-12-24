@@ -13,13 +13,14 @@ const program = Effect.gen(function* () {
   // const branch = 'claude-test'
   const branch = 'main'
 
+  const additionalDays = 0
   const dayInMinutes = 24 * 60
   const minutesSinceMidnight = now.getHours() * 60 + now.getMinutes()
-  const _minutesSincePreviousMidnight = dayInMinutes + minutesSinceMidnight
+  const goBackMinutes = dayInMinutes*additionalDays + minutesSinceMidnight
 
   const url =
     'https://diffshub.com/nikelborm/effect-garden/compare/' +
-    encodeURIComponent(`${branch}@{${minutesSinceMidnight}minutes}...${branch}`)
+    encodeURIComponent(`${branch}@{${goBackMinutes}minutes}...${branch}`)
 
   yield* passthroughSpawn('xdg-open', url)
 }).pipe(
