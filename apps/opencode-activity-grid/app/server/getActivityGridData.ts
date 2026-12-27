@@ -239,7 +239,7 @@ const findOpenCodeActivityGridAggregate = SqlSchema.findOne({
                   FROM cells AS cells_of_day
                   WHERE cells_of_day.day_offset = days_with_labels.day_offset
                 ))
-              ) ORDER BY day_offset)
+              ) ORDER BY day_offset DESC)
               FROM days_with_labels
             ))
           ) AS payload

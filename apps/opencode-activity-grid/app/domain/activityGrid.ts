@@ -31,22 +31,27 @@ export interface ActivityGridData {
 
 export const emptyActivityCellColor = '#2e3330' as const
 
-const slightActivityColorRedComponent = 22
-const slightActivityColorGreenComponent = 83
-const slightActivityColorBlueComponent = 45
+const emptyActivityColorRedComponent = 46
+const emptyActivityColorGreenComponent = 51
+const emptyActivityColorBlueComponent = 48
 const mostActivityColorRedComponent = 57
 const mostActivityColorGreenComponent = 211
 const mostActivityColorBlueComponent = 83
 
 const interpolateColorComponent = (
-  slightActivityComponent: number,
+  emptyActivityComponent: number,
   mostActivityComponent: number,
   activityIntensity: number,
 ): number =>
   Math.round(
-    slightActivityComponent +
-      (mostActivityComponent - slightActivityComponent) * activityIntensity,
+    emptyActivityComponent +
+      (mostActivityComponent - emptyActivityComponent) * activityIntensity,
   )
+
+const getCellBackgroundColorForActivityIntensity = (
+  activityIntensity: number,
+): string =>
+  `rgb(${interpolateColorComponent(emptyActivityColorRedComponent, mostActivityColorRedComponent, activityIntensity)}, ${interpolateColorComponent(emptyActivityColorGreenComponent, mostActivityColorGreenComponent, activityIntensity)}, ${interpolateColorComponent(emptyActivityColorBlueComponent, mostActivityColorBlueComponent, activityIntensity)})`
 
 export const getHourlyActivityCellBackgroundColor = (
   cell: HourlyActivityCell,
@@ -63,21 +68,21 @@ export const getHourlyActivityCellBackgroundColor = (
   if (activityValueInThisHour === 0 || maximumActivityValueInAnyHour === 0)
     return emptyActivityCellColor
 
-  // Square-root scaling keeps hours with a tiny bit of activity visibly
-  // (slightly) green instead of washing them out against the busiest hour,
-  // while the busiest hour still reaches the strongest green.
+  // Square-root scaling lifts hours with a tiny bit of activity slightly
+  // off the empty gray, while the busiest hour still reaches the strongest
+  // green.
   const activityIntensity = Math.sqrt(
     activityValueInThisHour / maximumActivityValueInAnyHour,
   )
 
-  return `rgb(${interpolateColorComponent(slightActivityColorRedComponent, mostActivityColorRedComponent, activityIntensity)}, ${interpolateColorComponent(slightActivityColorGreenComponent, mostActivityColorGreenComponent, activityIntensity)}, ${interpolateColorComponent(slightActivityColorBlueComponent, mostActivityColorBlueComponent, activityIntensity)})`
+  return getCellBackgroundColorForActivityIntensity(activityIntensity)
 }
 
 export const activityIntensityLegendCellBackgroundColors: ReadonlyArray<string> =
   [
     emptyActivityCellColor,
-    'rgb(28, 107, 55)',
-    'rgb(35, 143, 65)',
-    'rgb(44, 175, 74)',
-    'rgb(57, 211, 83)',
+    getCellBackgroundColorForActivityIntensity(0.25),
+    getCellBackgroundColorForActivityIntensity(0.5),
+    getCellBackgroundColorForActivityIntensity(0.75),
+    getCellBackgroundColorForActivityIntensity(1),
   ]
