@@ -2,7 +2,7 @@
   "name": "opencode-activity-grid",
   "type": "module",
   "version": "0.1.0",
-  "description": "Live hourly heatmap of my OpenCode messages over the last 14 days in Europe/Moscow time",
+  "description": "Live hourly heatmap of my OpenCode messages over the last 56 days in Europe/Moscow time",
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@effect/tsgo": "catalog:",

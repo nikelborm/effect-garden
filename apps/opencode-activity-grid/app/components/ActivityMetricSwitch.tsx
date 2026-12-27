@@ -18,7 +18,7 @@ export const ActivityMetricSwitch = () => {
   )
 
   return (
-    <ActivityMetricSwitchPositioner>
+    <div>
       <ActivityMetricSwitchRow>
         <ActivityMetricOptionLabel $isSelected={!isCharacterCountSelected}>
           Messages
@@ -39,22 +39,14 @@ export const ActivityMetricSwitch = () => {
           ? 'greener = more characters typed that hour'
           : 'greener = more messages sent that hour'}
       </ActivityMetricSwitchHint>
-    </ActivityMetricSwitchPositioner>
+    </div>
   )
 }
-
-const ActivityMetricSwitchPositioner = styled.div`
-  position: absolute;
-  left: 20px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 2;
-`
 
 const ActivityMetricSwitchRow = styled.div`
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--activity-switch-row-gap);
 `
 
 const ActivityMetricOptionLabel = styled.span<{ $isSelected: boolean }>`
@@ -67,7 +59,7 @@ const ActivityMetricOptionLabel = styled.span<{ $isSelected: boolean }>`
 `
 
 const ActivityMetricSwitchHint = styled.p`
-  margin-top: 10px;
+  margin-top: var(--activity-switch-hint-margin-top);
   max-width: 180px;
   font-size: 11px;
   line-height: 1.45;
@@ -79,7 +71,7 @@ const StyledBaseSwitchRoot = styled(BaseSwitch.Root)`
   display: flex;
   align-items: center;
   width: 52px;
-  height: 28px;
+  height: var(--activity-switch-track-height);
   padding: 3px;
   margin: 0;
   border: 1px solid var(--switch-border-color);
@@ -105,8 +97,8 @@ const StyledBaseSwitchRoot = styled(BaseSwitch.Root)`
 `
 
 const StyledBaseSwitchThumb = styled(BaseSwitch.Thumb)`
-  width: 20px;
-  height: 20px;
+  width: var(--activity-switch-thumb-size);
+  height: var(--activity-switch-thumb-size);
   border-radius: 999px;
   background-color: var(--foreground);
   box-shadow: 0 1px 4px rgb(0 0 0 / 45%);

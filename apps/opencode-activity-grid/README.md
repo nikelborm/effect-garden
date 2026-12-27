@@ -1,15 +1,17 @@
 # opencode-activity-grid
 
-Live hourly heatmap of my OpenCode messages over the last 14 days in
+Live hourly heatmap of my OpenCode messages over the last 56 days in
 Europe/Moscow time.
 
-Rows are the 14 Moscow calendar days ending today (oldest on top), columns
-are hours `00`–`23`. Gray means no messages of mine were sent in that hour,
-and cells get progressively greener with more activity. The single switch
-on the left chooses what "activity" means:
-
-1. off — message count in each hour (default)
-2. on — typed character count in each hour
+On portrait screens rows are the 56 Moscow calendar days ending today
+(oldest on top) and columns are hours `00`–`23`; on horizontally stretched
+screens the grid transposes, so hours become rows and days become columns.
+Gray means no messages of mine were sent in that hour, and cells get
+progressively greener with more activity. The switches (on the left in the
+initial layout, at the bottom in the transposed one) choose what
+"activity" means — off: message count in each hour (default), on: typed
+character count in each hour — and whether to flip the layout your screen
+shape picks.
 
 Only messages sent by me count: `user` entries of the local OpenCode
 database (`~/.local/share/opencode/opencode.db`, override with

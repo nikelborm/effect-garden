@@ -61,22 +61,7 @@ const openCodeLegacyPartDataSchema = Schema.StructWithRest(
   [Schema.Record(Schema.String, Schema.Unknown)],
 )
 
-const monthLabels = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const
-
-const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+const weekdayLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const
 
 const padTwoDigits = (value: number): string => String(value).padStart(2, '0')
 
@@ -271,7 +256,8 @@ export const getActivityGridData = Effect.fn('getActivityGridData')(
 
       daysOfWindow.push({
         dateIsoDay,
-        dayLabel: `${monthLabels[monthOfDayInWindow - 1] ?? ''} ${dayOfMonthInWindow}`,
+        dayOfMonthLabel: padTwoDigits(dayOfMonthInWindow),
+        monthLabel: padTwoDigits(monthOfDayInWindow),
         weekdayLabel: weekdayLabels[weekdayOfDayInWindow] ?? '',
         cells: Array.from(
           { length: activityGridHoursPerDayCount },

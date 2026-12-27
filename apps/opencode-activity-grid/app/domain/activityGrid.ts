@@ -1,4 +1,4 @@
-export const activityGridDayCount = 14 as const
+export const activityGridDayCount = 56 as const
 export const activityGridHoursPerDayCount = 24 as const
 export const openCodeActivityTimeZoneId = 'Europe/Moscow' as const
 
@@ -13,7 +13,8 @@ export interface HourlyActivityCell {
 
 export interface ActivityGridDay {
   readonly dateIsoDay: string
-  readonly dayLabel: string
+  readonly dayOfMonthLabel: string
+  readonly monthLabel: string
   readonly weekdayLabel: string
   readonly cells: ReadonlyArray<HourlyActivityCell>
 }
