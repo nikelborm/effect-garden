@@ -131,6 +131,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@base-ui/react": "catalog:",
+        "@effect/sql-sqlite-node": "catalog:",
         "@yak/react": "catalog:",
         "@yak/swc": "catalog:",
         "next": "catalog:",
@@ -1313,6 +1314,7 @@
     "@effect/platform-node": "4.2.1",
     "@effect/platform-node-shared": "4.2.1",
     "@effect/sql-pg": "4.2.1",
+    "@effect/sql-sqlite-node": "4.2.1",
     "@effect/tsgo": "0.79.0",
     "@effect/vitest": "4.2.1",
     "@evadev/openapi-gen": "^1.0.1",

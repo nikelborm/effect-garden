@@ -21,6 +21,7 @@
     "effect": "catalog:"
   },
   "dependencies": {
+    "@effect/sql-sqlite-node": "catalog:",
     "@base-ui/react": "catalog:",
     "@yak/react": "catalog:",
     "@yak/swc": "catalog:",

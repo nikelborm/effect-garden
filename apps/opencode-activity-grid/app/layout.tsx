@@ -15,7 +15,7 @@ export default function RootLayout({
   readonly children: ReactNode
 }) {
   return (
-    <html lang="en" dir="ltr">
+    <html lang="en" dir="ltr" data-google-analytics-opt-out="">
       <body>{children}</body>
     </html>
   )
