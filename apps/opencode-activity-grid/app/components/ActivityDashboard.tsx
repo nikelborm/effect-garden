@@ -158,7 +158,11 @@ const CenteredActivityHeatmapGridArea = styled.div`
       var(--activity-grid-extra-top-padding-when-transposed)
   );
   padding-right: var(--activity-viewport-padding);
-  padding-left: var(--activity-viewport-padding);
+  padding-left: calc(
+    var(--activity-viewport-padding) +
+      (1 - var(--activity-grid-is-transposed, 0)) *
+      var(--activity-grid-extra-left-padding-when-not-transposed)
+  );
   padding-bottom: var(--activity-viewport-padding);
 `
 

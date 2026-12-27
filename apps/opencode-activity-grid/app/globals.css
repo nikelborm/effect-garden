@@ -2,7 +2,9 @@
   --background: #0c100d;
   --foreground: #e9f2ea;
   --foreground-muted: #9db3a4;
-  --empty-cell-color: #2e3330;
+  /* --empty-cell-color is set on <html> in layout.tsx from
+     emptyActivityCellColor in domain/activityGrid.ts, so that the JS cell
+     logic and the CSS using the var cannot disagree on the color. */
   --activity-green-strong: #2ea043;
   --switch-border-color: #46524a;
   /* Sizing shared by the components in app/components. The grid template
@@ -18,6 +20,7 @@
   --activity-grid-hour-label-font-size: 10px;
   --activity-grid-caption-gap: 24px;
   --activity-grid-extra-top-padding-when-transposed: 104px;
+  --activity-grid-extra-left-padding-when-not-transposed: 220px;
   --activity-controls-offset: 20px;
   --activity-controls-gap: 24px;
   --activity-viewport-padding: 24px;

@@ -26,14 +26,31 @@ export interface ActivityGridData {
   readonly totalTypedCharacterCount: number
   readonly maximumMessageCountInAnHour: number
   readonly maximumTypedCharacterCountInAnHour: number
-  readonly openCodeDatabaseFilePath: string
 }
 
 export const emptyActivityCellColor = '#2e3330' as const
 
-const emptyActivityColorRedComponent = 46
-const emptyActivityColorGreenComponent = 51
-const emptyActivityColorBlueComponent = 48
+const getHexColorComponent = (
+  hexColor: string,
+  componentStartIndex: number,
+): number =>
+  Number.parseInt(
+    hexColor.slice(componentStartIndex, componentStartIndex + 2),
+    16,
+  )
+
+const emptyActivityColorRedComponent = getHexColorComponent(
+  emptyActivityCellColor,
+  1,
+)
+const emptyActivityColorGreenComponent = getHexColorComponent(
+  emptyActivityCellColor,
+  3,
+)
+const emptyActivityColorBlueComponent = getHexColorComponent(
+  emptyActivityCellColor,
+  5,
+)
 const mostActivityColorRedComponent = 57
 const mostActivityColorGreenComponent = 211
 const mostActivityColorBlueComponent = 83

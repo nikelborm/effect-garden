@@ -1,7 +1,10 @@
 import type { Metadata } from 'next'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
-import { activityGridDayCount } from './domain/activityGrid.ts'
+import {
+  activityGridDayCount,
+  emptyActivityCellColor,
+} from './domain/activityGrid.ts'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -15,7 +18,12 @@ export default function RootLayout({
   readonly children: ReactNode
 }) {
   return (
-    <html lang="en" dir="ltr" data-google-analytics-opt-out="">
+    <html
+      lang="en"
+      dir="ltr"
+      data-google-analytics-opt-out=""
+      style={{ '--empty-cell-color': emptyActivityCellColor } as CSSProperties}
+    >
       <body>{children}</body>
     </html>
   )

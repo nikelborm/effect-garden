@@ -6,7 +6,6 @@ import * as Path from 'effect/Path'
 import { ActivityDashboard } from './components/ActivityDashboard.tsx'
 import {
   getActivityGridData,
-  getOpenCodeDatabaseFilePath,
   OpenCodeActivityReadError,
 } from './server/getActivityGridData.ts'
 
@@ -23,18 +22,13 @@ export default async function ActivityPage() {
 
   if (Exit.isFailure(activityGridDataExit)) {
     const squashedFailure = Cause.squash(activityGridDataExit.cause)
-    const triedOpenCodeDatabaseFilePathExit = Effect.runSyncExit(
-      getOpenCodeDatabaseFilePath.pipe(Effect.provide(Path.layer)),
-    )
-    const triedOpenCodeDatabaseFilePath = Exit.isSuccess(
-      triedOpenCodeDatabaseFilePathExit,
-    )
-      ? triedOpenCodeDatabaseFilePathExit.value
-      : '(path unknown: OPENCODE_DB_PATH and HOME are both unset)'
+    // The full failure (including the database path in its cause) stays in
+    // the server log; the client only ever gets a path-free message.
+    console.error(squashedFailure)
     const loadFailureMessage =
       squashedFailure instanceof OpenCodeActivityReadError
-        ? `${squashedFailure.message} (${String(squashedFailure.cause)})`
-        : `${squashedFailure instanceof Error ? squashedFailure.message : String(squashedFailure)} Tried to read ${triedOpenCodeDatabaseFilePath}.`
+        ? squashedFailure.message
+        : 'Failed to read my OpenCode messages. Is OpenCode installed here, or set OPENCODE_DB_PATH to its database file?'
 
     return (
       <ActivityDashboard

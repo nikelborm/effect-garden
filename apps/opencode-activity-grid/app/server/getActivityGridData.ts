@@ -331,7 +331,8 @@ export const getActivityGridData = Effect.gen(function* () {
     Effect.catchCause(
       cause =>
         new OpenCodeActivityReadError({
-          message: `Failed to read my OpenCode messages from ${openCodeDatabaseFilePath}. Is OpenCode installed here, or set OPENCODE_DB_PATH to its database file?`,
+          message:
+            'Failed to read my OpenCode messages. Is OpenCode installed here, or set OPENCODE_DB_PATH to its database file?',
           cause: Cause.squash(cause),
         }),
     ),
@@ -349,6 +350,5 @@ export const getActivityGridData = Effect.gen(function* () {
       activityGridAggregate.maximumMessageCountInAnHour,
     maximumTypedCharacterCountInAnHour:
       activityGridAggregate.maximumTypedCharacterCountInAnHour,
-    openCodeDatabaseFilePath,
   }
 })
