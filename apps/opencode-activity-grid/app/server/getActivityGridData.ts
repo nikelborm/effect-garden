@@ -6,14 +6,13 @@ import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import * as Path from 'effect/Path'
 import * as Schema from 'effect/Schema'
+import * as SchemaTransformation from 'effect/SchemaTransformation'
 import * as SqlClient from 'effect/sql/SqlClient'
 import * as SqlSchema from 'effect/sql/SqlSchema'
 
 import {
-  type ActivityGridDay,
   activityGridDayCount,
   activityGridHoursPerDayCount,
-  type HourlyActivityCell,
   openCodeActivityTimeZoneId,
 } from '../domain/activityGrid.ts'
 
@@ -42,31 +41,40 @@ export const getOpenCodeDatabaseFilePath = Effect.gen(function* () {
   return path.join(homeDirectory, '.local', 'share', 'opencode', 'opencode.db')
 })
 
-const openCodeV2UserMessageDataSchema = Schema.StructWithRest(
-  Schema.Struct({
-    text: Schema.optional(Schema.String),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-)
-
-const openCodeLegacyPartDataSchema = Schema.StructWithRest(
-  Schema.Struct({
-    type: Schema.String,
-    text: Schema.optional(Schema.String),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-)
-
-const openCodeUserMessageRowSchema = Schema.Struct({
-  time_created: Schema.Finite,
-  data: Schema.fromJsonString(openCodeV2UserMessageDataSchema),
+const hourlyActivityCellSchema = Schema.Struct({
+  dateIsoDay: Schema.String,
+  hourOfDay: Schema.Finite,
+  messageCount: Schema.Finite,
+  typedCharacterCount: Schema.Finite,
 })
 
-const openCodeLegacyUserMessagePartRowSchema = Schema.Struct({
-  message_id: Schema.String,
-  time_created: Schema.Finite,
-  data: Schema.fromJsonString(openCodeLegacyPartDataSchema),
+const activityGridDaySchema = Schema.Struct({
+  dateIsoDay: Schema.String,
+  dayOfMonthLabel: Schema.String,
+  monthLabel: Schema.String,
+  weekdayLabel: Schema.String,
+  cells: Schema.Array(hourlyActivityCellSchema),
 })
+
+const openCodeActivityGridAggregateSchema = Schema.Struct({
+  totalMessageCount: Schema.Finite,
+  totalTypedCharacterCount: Schema.Finite,
+  maximumMessageCountInAnHour: Schema.Finite,
+  maximumTypedCharacterCountInAnHour: Schema.Finite,
+  days: Schema.Array(activityGridDaySchema),
+})
+
+const openCodeActivityGridAggregateRowSchema = Schema.Struct({
+  payload: Schema.fromJsonString(openCodeActivityGridAggregateSchema),
+}).pipe(
+  Schema.decodeTo(
+    openCodeActivityGridAggregateSchema,
+    SchemaTransformation.transform({
+      decode: row => row.payload,
+      encode: payload => ({ payload }),
+    }),
+  ),
+)
 
 const openCodeTableNameRowSchema = Schema.Struct({
   name: Schema.String,
@@ -75,6 +83,9 @@ const openCodeTableNameRowSchema = Schema.Struct({
 const openCodeWindowRequestSchema = Schema.Struct({
   windowStartEpochMilliseconds: Schema.Finite,
   windowEndExclusiveEpochMilliseconds: Schema.Finite,
+  activityGridDayCount: Schema.Finite,
+  activityGridHoursPerDayCount: Schema.Finite,
+  userMessageSource: Schema.Literals(['v2', 'legacy']),
 })
 
 const findExistingTableNames = SqlSchema.findAll({
@@ -92,161 +103,187 @@ const findExistingTableNames = SqlSchema.findAll({
     ),
 })
 
-const findOpenCodeUserMessages = SqlSchema.findAll({
+// The calendar and bucketing CTEs in the query below derive Moscow days
+// and hours in SQL with a fixed '+3 hours' shift: Europe/Moscow has stayed
+// at UTC+3 with no DST since 2014, matching openCodeActivityTimeZoneId.
+// The window bounds themselves are still computed in TS from that time
+// zone (see getActivityGridData).
+const findOpenCodeActivityGridAggregate = SqlSchema.findOne({
   Request: openCodeWindowRequestSchema,
-  Result: openCodeUserMessageRowSchema,
+  Result: openCodeActivityGridAggregateRowSchema,
   execute: request =>
-    SqlClient.SqlClient.use(
-      sql =>
-        sql`
-          SELECT time_created, data
-          FROM session_message
-          WHERE type = 'user'
-            AND time_created >= ${request.windowStartEpochMilliseconds}
-            AND time_created < ${request.windowEndExclusiveEpochMilliseconds}
-          ORDER BY time_created
-        `,
-    ),
-})
+    SqlClient.SqlClient.use(sql => {
+      // SQLite resolves table names when a statement is prepared, so a
+      // query mentioning a missing table fails even in a branch that would
+      // not run. The source-table CTE therefore has to be picked here in
+      // TS (from the tables that exist); the shared rest is composed below.
+      const perMessageCte =
+        request.userMessageSource === 'v2'
+          ? sql`
+              per_message AS (
+                SELECT
+                  time_created AS time_created_epoch_milliseconds,
+                  COALESCE(length(json_extract(data, '$.text')), 0) AS typed_character_count_of_message
+                FROM session_message
+                WHERE type = 'user'
+                  AND time_created >= ${request.windowStartEpochMilliseconds}
+                  AND time_created < ${request.windowEndExclusiveEpochMilliseconds}
+              )
+            `
+          : sql`
+              per_message AS (
+                SELECT
+                  m.time_created AS time_created_epoch_milliseconds,
+                  COALESCE(SUM(CASE
+                    WHEN json_extract(p.data, '$.type') = 'text'
+                    THEN length(json_extract(p.data, '$.text'))
+                  END), 0) AS typed_character_count_of_message
+                FROM message m
+                JOIN part p ON p.message_id = m.id
+                WHERE json_extract(m.data, '$.role') = 'user'
+                  AND m.time_created >= ${request.windowStartEpochMilliseconds}
+                  AND m.time_created < ${request.windowEndExclusiveEpochMilliseconds}
+                GROUP BY m.id, m.time_created
+              )
+            `
 
-const findOpenCodeLegacyUserMessageParts = SqlSchema.findAll({
-  Request: openCodeWindowRequestSchema,
-  Result: openCodeLegacyUserMessagePartRowSchema,
-  execute: request =>
-    SqlClient.SqlClient.use(
-      sql =>
-        sql`
-          SELECT
-            m.id AS message_id,
-            m.time_created AS time_created,
-            p.data AS data
-          FROM message m
-          JOIN part p ON p.message_id = m.id
-          WHERE json_extract(m.data, '$.role') = 'user'
-            AND m.time_created >= ${request.windowStartEpochMilliseconds}
-            AND m.time_created < ${request.windowEndExclusiveEpochMilliseconds}
-          ORDER BY m.time_created, p.id
-        `,
-    ),
+      return sql`
+          WITH RECURSIVE
+          ${perMessageCte},
+          hourly_activity AS (
+            SELECT
+              strftime('%Y-%m-%d', time_created_epoch_milliseconds / 1000, 'unixepoch', '+3 hours') AS date_iso_day,
+              CAST(strftime('%H', time_created_epoch_milliseconds / 1000, 'unixepoch', '+3 hours') AS INTEGER) AS hour_of_day,
+              COUNT(*) AS message_count,
+              SUM(typed_character_count_of_message) AS typed_character_count
+            FROM per_message
+            GROUP BY date_iso_day, hour_of_day
+          ),
+          days(day_offset, date_iso_day) AS (
+            SELECT
+              0,
+              date(${request.windowStartEpochMilliseconds} / 1000, 'unixepoch', '+3 hours')
+            UNION ALL
+            SELECT
+              day_offset + 1,
+              date(date_iso_day, '+1 day')
+            FROM days
+            WHERE day_offset < ${request.activityGridDayCount - 1}
+          ),
+          hours(hour_of_day) AS (
+            SELECT 0
+            UNION ALL
+            SELECT hour_of_day + 1
+            FROM hours
+            WHERE hour_of_day < ${request.activityGridHoursPerDayCount - 1}
+          ),
+          cells AS (
+            SELECT
+              days.day_offset AS day_offset,
+              days.date_iso_day AS date_iso_day,
+              strftime('%d', days.date_iso_day) AS day_of_month_label,
+              strftime('%m', days.date_iso_day) AS month_label,
+              CASE strftime('%w', days.date_iso_day)
+                WHEN '0' THEN 'Su'
+                WHEN '1' THEN 'Mo'
+                WHEN '2' THEN 'Tu'
+                WHEN '3' THEN 'We'
+                WHEN '4' THEN 'Th'
+                WHEN '5' THEN 'Fr'
+                ELSE 'Sa'
+              END AS weekday_label,
+              hours.hour_of_day AS hour_of_day,
+              COALESCE(hourly_activity.message_count, 0) AS message_count,
+              COALESCE(hourly_activity.typed_character_count, 0) AS typed_character_count
+            FROM days
+            CROSS JOIN hours
+            LEFT JOIN hourly_activity
+              ON hourly_activity.date_iso_day = days.date_iso_day
+              AND hourly_activity.hour_of_day = hours.hour_of_day
+          ),
+          totals AS (
+            SELECT
+              COALESCE(SUM(message_count), 0) AS total_message_count,
+              COALESCE(SUM(typed_character_count), 0) AS total_typed_character_count,
+              COALESCE(MAX(message_count), 0) AS maximum_message_count_in_an_hour,
+              COALESCE(MAX(typed_character_count), 0) AS maximum_typed_character_count_in_an_hour
+            FROM cells
+          ),
+          days_with_labels AS (
+            SELECT DISTINCT
+              day_offset,
+              date_iso_day,
+              day_of_month_label,
+              month_label,
+              weekday_label
+            FROM cells
+          )
+          SELECT json_object(
+            'totalMessageCount', (SELECT total_message_count FROM totals),
+            'totalTypedCharacterCount', (SELECT total_typed_character_count FROM totals),
+            'maximumMessageCountInAnHour', (SELECT maximum_message_count_in_an_hour FROM totals),
+            'maximumTypedCharacterCountInAnHour', (SELECT maximum_typed_character_count_in_an_hour FROM totals),
+            'days', json((
+              SELECT json_group_array(json_object(
+                'dateIsoDay', date_iso_day,
+                'dayOfMonthLabel', day_of_month_label,
+                'monthLabel', month_label,
+                'weekdayLabel', weekday_label,
+                'cells', json((
+                  SELECT json_group_array(json_object(
+                    'dateIsoDay', cells_of_day.date_iso_day,
+                    'hourOfDay', cells_of_day.hour_of_day,
+                    'messageCount', cells_of_day.message_count,
+                    'typedCharacterCount', cells_of_day.typed_character_count
+                  ) ORDER BY cells_of_day.hour_of_day)
+                  FROM cells AS cells_of_day
+                  WHERE cells_of_day.day_offset = days_with_labels.day_offset
+                ))
+              ) ORDER BY day_offset)
+              FROM days_with_labels
+            ))
+          ) AS payload
+      `
+    }),
 })
-
-const weekdayLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const
 
 const padTwoDigits = (value: number): string => String(value).padStart(2, '0')
 
-const readUserMessagesInWindow = Effect.fn('readUserMessagesInWindow')(
-  function* (
-    windowStartEpochMilliseconds: number,
-    windowEndExclusiveEpochMilliseconds: number,
-  ) {
-    const existingTableNameRows = yield* findExistingTableNames({})
-    const existingTableNames = new Set(
-      existingTableNameRows.map(
-        existingTableNameRow => existingTableNameRow.name,
-      ),
-    )
+const readActivityGridAggregateInWindow = Effect.fn(
+  'readActivityGridAggregateInWindow',
+)(function* (
+  windowStartEpochMilliseconds: number,
+  windowEndExclusiveEpochMilliseconds: number,
+) {
+  const existingTableNameRows = yield* findExistingTableNames({})
+  const existingTableNames = new Set(
+    existingTableNameRows.map(
+      existingTableNameRow => existingTableNameRow.name,
+    ),
+  )
 
-    // The v2 `session_message` table is a superset of the legacy `message` /
-    // `part` tables (old rows were migrated into it with the same ids), so
-    // reading both would count migrated messages twice. Only fall back to
-    // the legacy tables when there is no v2 table at all.
-    if (existingTableNames.has('session_message')) {
-      const openCodeUserMessageRows = yield* findOpenCodeUserMessages({
-        windowStartEpochMilliseconds,
-        windowEndExclusiveEpochMilliseconds,
-      })
+  // The v2 `session_message` table is a superset of the legacy `message` /
+  // `part` tables (old rows were migrated into it with the same ids), so
+  // reading both would count migrated messages twice. Only fall back to
+  // the legacy tables when there is no v2 table at all.
+  const hasSessionMessage = existingTableNames.has('session_message')
+  const hasPartAndMessage =
+    existingTableNames.has('message') && existingTableNames.has('part')
 
-      return openCodeUserMessageRows.map(
-        (openCodeUserMessageRow, rowIndex) => ({
-          messageId: `v2-user-message-${rowIndex}-${openCodeUserMessageRow.time_created}`,
-          timeCreatedEpochMilliseconds: openCodeUserMessageRow.time_created,
-          typedCharacterCountOfMessage: Array.from(
-            openCodeUserMessageRow.data.text ?? '',
-          ).length,
-        }),
-      )
-    }
-
-    if (existingTableNames.has('message') && existingTableNames.has('part')) {
-      const openCodeLegacyUserMessagePartRows =
-        yield* findOpenCodeLegacyUserMessageParts({
-          windowStartEpochMilliseconds,
-          windowEndExclusiveEpochMilliseconds,
-        })
-
-      const typedCharacterCountByMessageId = new Map<string, number>()
-      const timeCreatedByMessageId = new Map<string, number>()
-
-      for (const openCodeLegacyUserMessagePartRow of openCodeLegacyUserMessagePartRows) {
-        timeCreatedByMessageId.set(
-          openCodeLegacyUserMessagePartRow.message_id,
-          openCodeLegacyUserMessagePartRow.time_created,
-        )
-
-        if (openCodeLegacyUserMessagePartRow.data.type !== 'text') continue
-
-        typedCharacterCountByMessageId.set(
-          openCodeLegacyUserMessagePartRow.message_id,
-          (typedCharacterCountByMessageId.get(
-            openCodeLegacyUserMessagePartRow.message_id,
-          ) ?? 0) +
-            Array.from(openCodeLegacyUserMessagePartRow.data.text ?? '').length,
-        )
-      }
-
-      return Array.from(timeCreatedByMessageId.entries()).map(
-        ([messageId, timeCreatedEpochMilliseconds]) => ({
-          messageId,
-          timeCreatedEpochMilliseconds,
-          typedCharacterCountOfMessage:
-            typedCharacterCountByMessageId.get(messageId) ?? 0,
-        }),
-      )
-    }
-
+  if (!hasSessionMessage && !hasPartAndMessage)
     return yield* Effect.die(
       new Error(
         'The OpenCode database has neither a v2 session_message table nor legacy message/part tables',
       ),
     )
-  },
-)
 
-const getMoscowDayAndHourOfEpochMilliseconds = (
-  epochMilliseconds: number,
-): { readonly dateIsoDay: string; readonly hourOfDay: number } => {
-  const dateTimeInMoscowTimeZone = DateTime.setZoneNamedUnsafe(
-    DateTime.makeUnsafe(epochMilliseconds),
-    openCodeActivityTimeZoneId,
-  )
-  const yearOfMessageInMoscow = DateTime.getPart(
-    dateTimeInMoscowTimeZone,
-    'year',
-  )
-  const monthOfMessageInMoscow = DateTime.getPart(
-    dateTimeInMoscowTimeZone,
-    'month',
-  )
-  const dayOfMessageInMoscow = DateTime.getPart(dateTimeInMoscowTimeZone, 'day')
-  const hourOfMessageInMoscow = DateTime.getPart(
-    dateTimeInMoscowTimeZone,
-    'hour',
-  )
-
-  return {
-    dateIsoDay: `${yearOfMessageInMoscow}-${padTwoDigits(monthOfMessageInMoscow)}-${padTwoDigits(dayOfMessageInMoscow)}`,
-    hourOfDay: hourOfMessageInMoscow,
-  }
-}
-
-const makeEmptyCellOfDay = (
-  dateIsoDay: string,
-  hourOfDay: number,
-): HourlyActivityCell => ({
-  dateIsoDay,
-  hourOfDay,
-  messageCount: 0,
-  typedCharacterCount: 0,
+  return yield* findOpenCodeActivityGridAggregate({
+    windowStartEpochMilliseconds,
+    windowEndExclusiveEpochMilliseconds,
+    activityGridDayCount,
+    activityGridHoursPerDayCount,
+    userMessageSource: hasSessionMessage ? 'v2' : 'legacy',
+  })
 })
 
 export const getActivityGridData = Effect.gen(function* () {
@@ -282,38 +319,7 @@ export const getActivityGridData = Effect.gen(function* () {
   const windowEndExclusiveEpochMilliseconds =
     windowEndExclusiveDateTime.epochMilliseconds
 
-  const daysOfWindow: ActivityGridDay[] = []
-  const cellsByDateIsoDayAndHour = new Map<
-    string,
-    { messageCount: number; typedCharacterCount: number }
-  >()
-
-  for (let dayOffset = 0; dayOffset < activityGridDayCount; dayOffset++) {
-    const dateTimeOfDayInWindow = DateTime.add(windowStartDateTime, {
-      days: dayOffset,
-    })
-    const yearOfDayInWindow = DateTime.getPart(dateTimeOfDayInWindow, 'year')
-    const monthOfDayInWindow = DateTime.getPart(dateTimeOfDayInWindow, 'month')
-    const dayOfMonthInWindow = DateTime.getPart(dateTimeOfDayInWindow, 'day')
-    const weekdayOfDayInWindow = DateTime.getPart(
-      dateTimeOfDayInWindow,
-      'weekDay',
-    )
-    const dateIsoDay = `${yearOfDayInWindow}-${padTwoDigits(monthOfDayInWindow)}-${padTwoDigits(dayOfMonthInWindow)}`
-
-    daysOfWindow.push({
-      dateIsoDay,
-      dayOfMonthLabel: padTwoDigits(dayOfMonthInWindow),
-      monthLabel: padTwoDigits(monthOfDayInWindow),
-      weekdayLabel: weekdayLabels[weekdayOfDayInWindow] ?? '',
-      cells: Array.from(
-        { length: activityGridHoursPerDayCount },
-        (_, hourOfDay) => makeEmptyCellOfDay(dateIsoDay, hourOfDay),
-      ),
-    })
-  }
-
-  const userMessagesInWindow = yield* readUserMessagesInWindow(
+  const activityGridAggregate = yield* readActivityGridAggregateInWindow(
     windowStartEpochMilliseconds,
     windowEndExclusiveEpochMilliseconds,
   ).pipe(
@@ -332,66 +338,18 @@ export const getActivityGridData = Effect.gen(function* () {
     ),
   )
 
-  for (const userMessageInWindow of userMessagesInWindow) {
-    const { dateIsoDay, hourOfDay } = getMoscowDayAndHourOfEpochMilliseconds(
-      userMessageInWindow.timeCreatedEpochMilliseconds,
-    )
-    const cellKey = `${dateIsoDay}T${padTwoDigits(hourOfDay)}`
-    const accumulatedCell = cellsByDateIsoDayAndHour.get(cellKey) ?? {
-      messageCount: 0,
-      typedCharacterCount: 0,
-    }
-
-    cellsByDateIsoDayAndHour.set(cellKey, {
-      messageCount: accumulatedCell.messageCount + 1,
-      typedCharacterCount:
-        accumulatedCell.typedCharacterCount +
-        userMessageInWindow.typedCharacterCountOfMessage,
-    })
-  }
-
-  let totalMessageCount = 0
-  let totalTypedCharacterCount = 0
-  let maximumMessageCountInAnHour = 0
-  let maximumTypedCharacterCountInAnHour = 0
-
-  const filledDaysOfWindow = daysOfWindow.map(dayOfWindow => ({
-    ...dayOfWindow,
-    cells: dayOfWindow.cells.map(cellOfDay => {
-      const accumulatedCell = cellsByDateIsoDayAndHour.get(
-        `${cellOfDay.dateIsoDay}T${padTwoDigits(cellOfDay.hourOfDay)}`,
-      )
-      const filledCell: HourlyActivityCell = {
-        ...cellOfDay,
-        messageCount: accumulatedCell?.messageCount ?? 0,
-        typedCharacterCount: accumulatedCell?.typedCharacterCount ?? 0,
-      }
-
-      totalMessageCount += filledCell.messageCount
-      totalTypedCharacterCount += filledCell.typedCharacterCount
-      maximumMessageCountInAnHour = Math.max(
-        maximumMessageCountInAnHour,
-        filledCell.messageCount,
-      )
-      maximumTypedCharacterCountInAnHour = Math.max(
-        maximumTypedCharacterCountInAnHour,
-        filledCell.typedCharacterCount,
-      )
-
-      return filledCell
-    }),
-  }))
-
   const hourOfNowInMoscow = DateTime.getPart(nowInMoscowTimeZone, 'hour')
   const minuteOfNowInMoscow = DateTime.getPart(nowInMoscowTimeZone, 'minute')
 
   return {
-    days: filledDaysOfWindow,
+    days: activityGridAggregate.days,
     generatedAtLabel: `${padTwoDigits(hourOfNowInMoscow)}:${padTwoDigits(minuteOfNowInMoscow)} MSK`,
-    totalMessageCount,
-    totalTypedCharacterCount,
-    maximumMessageCountInAnHour,
-    maximumTypedCharacterCountInAnHour,
+    totalMessageCount: activityGridAggregate.totalMessageCount,
+    totalTypedCharacterCount: activityGridAggregate.totalTypedCharacterCount,
+    maximumMessageCountInAnHour:
+      activityGridAggregate.maximumMessageCountInAnHour,
+    maximumTypedCharacterCountInAnHour:
+      activityGridAggregate.maximumTypedCharacterCountInAnHour,
     openCodeDatabaseFilePath,
   }
 })
