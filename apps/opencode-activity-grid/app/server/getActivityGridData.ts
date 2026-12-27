@@ -287,15 +287,14 @@ const readActivityGridAggregateInWindow = Effect.fn(
 })
 
 export const getActivityGridData = Effect.gen(function* () {
-  const openCodeDatabaseFilePath = yield* getOpenCodeDatabaseFilePath.pipe(
-    Effect.mapError(
-      cause =>
-        new OpenCodeActivityReadError({
-          message:
-            'Failed to determine the OpenCode database file path. Is HOME set, or set OPENCODE_DB_PATH to the OpenCode database file?',
-          cause,
-        }),
-    ),
+  const openCodeDatabaseFilePath = yield* Effect.mapError(
+    getOpenCodeDatabaseFilePath,
+    cause =>
+      new OpenCodeActivityReadError({
+        message:
+          'Failed to determine the OpenCode database file path. Is HOME set, or set OPENCODE_DB_PATH to the OpenCode database file?',
+        cause,
+      }),
   )
 
   const nowDateTime = yield* DateTime.now
