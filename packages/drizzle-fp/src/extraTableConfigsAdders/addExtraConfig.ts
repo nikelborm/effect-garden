@@ -4,6 +4,8 @@ import type { ColumnMap, GeneralColumnMap } from '../columnsAdders/index.ts'
 import type { RemapToTableArgumentOfExtraConfigRenderer } from '../TableFuncArgs.ts'
 import type { FunctionRequiringColumnsMap } from './FunctionRequiringColumnsMap.ts'
 
+// TODO: separate into addExtraConfig and addExtraConfigs
+
 export const addExtraConfig =
   <TRequiredPresenceOfColumnNames extends string = never>(
     additionalExtraConfig: <
