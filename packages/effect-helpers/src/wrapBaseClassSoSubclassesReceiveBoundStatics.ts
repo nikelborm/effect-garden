@@ -1,4 +1,3 @@
-import * as EArray from 'effect/Array'
 import * as Filter from 'effect/Filter'
 import { flow, pipe } from 'effect/Function'
 import * as Iterable from 'effect/Iterable'
