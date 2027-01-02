@@ -56,6 +56,7 @@ Competitors: (my God, I feel sooo dumb right now)
 4. https://www.npmjs.com/package/dgit
 5. https://www.npmjs.com/package/gitd
 6. https://npmx.dev/package/giget
+7. https://github.com/unjs/giget#related-projects
 
 Maybe use [asciicinema](https://asciinema.org/) to demo usage of the CLI?
 

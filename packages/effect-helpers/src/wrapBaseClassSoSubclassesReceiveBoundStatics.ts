@@ -8,6 +8,7 @@ import * as Result from 'effect/Result'
 import * as Struct from 'effect/Struct'
 
 // TODO: test hypothesis about `rebind` in `class extends magic() { static { this.rebind() } }`
+// TODO: Also maybe not always go through proxy, but insert reassembled prototype on the first access
 
 // Stage 1 happens once, when the class factory wraps its freshly created class.
 // Stage 2 happens on every relevant static-method lookup through the Proxy.
@@ -64,14 +65,15 @@ export function wrapBaseClassSoSubclassesReceiveBoundStatics<
     receiverClassToBindTo: object,
     propertyKeyToBind: PropertyKey,
     originalStaticMethodFunction: BoundStaticMethodFunction,
-    boundMethodsForReceiverClass = boundStaticMethodCacheByReceiver.getOrInsertComputed(
-      receiverClassToBindTo,
-      () => new Map<PropertyKey, BoundStaticMethodFunction>(),
-    ),
   ) =>
-    boundMethodsForReceiverClass.getOrInsertComputed(propertyKeyToBind, () =>
-      originalStaticMethodFunction.bind(receiverClassToBindTo),
-    )
+    boundStaticMethodCacheByReceiver
+      .getOrInsertComputed(
+        receiverClassToBindTo,
+        () => new Map<PropertyKey, BoundStaticMethodFunction>(),
+      )
+      .getOrInsertComputed(propertyKeyToBind, () =>
+        originalStaticMethodFunction.bind(receiverClassToBindTo),
+      )
 
   // ---------------------------------------------------------------------------
   // Stage 3 (setup): Remember which subclasses have been prepared, so the
@@ -210,9 +212,9 @@ const FilterPropertyKeysStoringNonProtoFunctions: Filter.Filter<
 const iterableOverOwnKeysOfClassesInPrototypeChain = flow(
   prototypeChainExceptFunctionOf,
   Iterable.flatMap(klass =>
-    pipe(
+    Iterable.map(
       Reflect.ownKeys(klass),
-      EArray.map((key): ClassAndKeyTuple => [klass, key]),
+      (key): ClassAndKeyTuple => [klass, key],
     ),
   ),
 )
